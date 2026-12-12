@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Truck, Search, Plus, Star, Eye, Loader2, X, Phone, Mail, MapPin, Building2, User, FileText, ChevronRight, Download, Package, CalendarDays, ClipboardCheck, AlertTriangle, Hash, Clock, CheckCircle2, Circle, Award, Timer, MessageSquare, Smartphone, Send, MoreVertical, DollarSign, ClipboardList } from 'lucide-react';
 import { parseInitialNamedMember } from '@/lib/tab-url';
+import { buildPendingGrnAttempt, parsePendingGrnAttempt, restorePendingGrnQuantities } from '@/lib/grn-idempotency';
 
 // v2.253.0 THE BIRTH'S FIFTH FACE — the supplier's roster wears the
 // violet birth (the branch roster's own chip), the aisle's band as the
@@ -878,30 +879,34 @@ function ReceivePODialog({
       window.sessionStorage.removeItem(receiveIdempotencyStorageKey);
     }
   };
-  const getReceiveIdempotencyKey = () => {
-    if (receiveIdempotencyKeyRef.current) return receiveIdempotencyKeyRef.current;
+  const getReceiveIdempotencyKey = (receivedItems: { itemId: string; receivedQty: number }[]) => {
     const stored = receiveIdempotencyStorageKey && typeof window !== 'undefined'
-      ? window.sessionStorage.getItem(receiveIdempotencyStorageKey)
+      ? parsePendingGrnAttempt(window.sessionStorage.getItem(receiveIdempotencyStorageKey))
       : null;
-    const key = stored || crypto.randomUUID();
-    receiveIdempotencyKeyRef.current = key;
+    const attempt = buildPendingGrnAttempt(stored, receivedItems, () => crypto.randomUUID());
+    receiveIdempotencyKeyRef.current = attempt.key;
     if (receiveIdempotencyStorageKey && typeof window !== 'undefined') {
-      window.sessionStorage.setItem(receiveIdempotencyStorageKey, key);
+      window.sessionStorage.setItem(receiveIdempotencyStorageKey, JSON.stringify(attempt));
     }
-    return key;
+    return attempt.key;
   };
 
   React.useEffect(() => {
-    receiveIdempotencyKeyRef.current = receiveIdempotencyStorageKey && typeof window !== 'undefined'
-      ? window.sessionStorage.getItem(receiveIdempotencyStorageKey)
+    const pending = receiveIdempotencyStorageKey && typeof window !== 'undefined'
+      ? parsePendingGrnAttempt(window.sessionStorage.getItem(receiveIdempotencyStorageKey))
       : null;
+    receiveIdempotencyKeyRef.current = pending?.key ?? null;
     if (purchaseOrder?.items) {
       const initial: Record<string, string> = {};
       purchaseOrder.items.forEach((item) => {
         const remaining = item.quantity - item.receivedQty;
         initial[item.id] = remaining > 0 ? String(remaining) : '0';
       });
-      setReceivedQtys(initial);
+      setReceivedQtys(restorePendingGrnQuantities(
+        initial,
+        pending,
+        purchaseOrder.items.map((item) => item.id),
+      ));
     }
   }, [purchaseOrder, open]);
 
@@ -972,7 +977,10 @@ function ReceivePODialog({
           <Button
             type="button"
             onClick={() => {
-              const idempotencyKey = getReceiveIdempotencyKey();
+              const receivedItems = Object.entries(receivedQtys)
+                .filter(([, qty]) => parseFloat(qty) > 0)
+                .map(([itemId, qty]) => ({ itemId, receivedQty: parseFloat(qty) }));
+              const idempotencyKey = getReceiveIdempotencyKey(receivedItems);
               receiveMutation.mutate(idempotencyKey);
             }}
             disabled={receiveMutation.isPending}
