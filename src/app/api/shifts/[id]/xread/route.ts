@@ -33,6 +33,7 @@ import { withSessionAuth, getSessionFromRequest, OWNER_ROLES } from '@/lib/auth'
 //   expectedCash = startingCash + SUM(SALE) + SUM(CASH_IN) - SUM(CASH_OUT)
 // (REFUND rows remain intentionally excluded per the audit spec.)
 import { toDec, round2 } from '@/lib/utils/financialMath';
+import { calculateExpectedPhysicalCash } from '@/lib/shift-cash';
 
 export const dynamic = 'force-dynamic';
 
@@ -116,12 +117,12 @@ async function xreadShiftHandler(...args: unknown[]): Promise<Response> {
   const cashIn = round2(sumFor('CASH_IN'));
   const cashOut = round2(sumFor('CASH_OUT'));
   const cashRefund = round2(sumFor('REFUND')); // Signed negative cash out.
-  const expectedCash = round2(
-    toDec(startingCash)
-      .plus(sumFor('SALE'))
-      .plus(sumFor('CASH_IN'))
-      .minus(sumFor('CASH_OUT'))
-      .plus(sumFor('REFUND'))
+  const expectedCash = calculateExpectedPhysicalCash(
+    startingCash,
+    salesCash,
+    cashIn,
+    cashOut,
+    cashRefund,
   );
 
   // v2.6.0 BLIND CLOSEOUT (see file header): expectedCash and the

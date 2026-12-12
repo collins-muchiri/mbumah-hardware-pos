@@ -27,3 +27,14 @@ export async function findActiveCashierShiftId(
 
   return shift?.id ?? null;
 }
+
+/**
+ * Exclude legacy M-Pesa callback movements from physical till balances.
+ * Source records remain immutable and visible for audit.
+ */
+export function physicalCashDrawerWhere(storeId: string) {
+  return {
+    storeId,
+    NOT: { notes: { startsWith: 'M-Pesa payment received' } },
+  };
+}

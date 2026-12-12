@@ -12,6 +12,7 @@ import { withSessionAuth, getSessionFromRequest } from '@/lib/auth';
 // CashDrawerLog rows link to a shift; legacy unlinked rows are scoped to the
 // same cashier and shift time window. Historic M-Pesa callback entries are excluded.
 import { toDec, round2 } from '@/lib/utils/financialMath';
+import { calculateExpectedPhysicalCash } from '@/lib/shift-cash';
 import { readJsonBody, bodyDoorRejected } from '@/lib/request-body';
 
 export const dynamic = 'force-dynamic';
@@ -44,8 +45,8 @@ interface ShiftCashBreakdown {
 /**
  * AUDIT FIX: shift.totalSales was never written anywhere, so the old
  * `expected = startingCash + totalSales (= 0)` made cashDifference fiction.
- * CashDrawerLog has no shiftId (schema ~803-809) - the drawer contribution of
- * a shift is derived by windowing on storeId + createdAt within
+ * CashDrawerLog records carry shiftId. Legacy unlinked movements are narrowed
+ * by storeId + cashier userId + createdAt within
  * [shift.startedAt, now], using the audit-approved formula:
  *   expectedCash = startingCash + SUM(SALE) + SUM(CASH_IN) - SUM(CASH_OUT)
  * (REFUND rows are intentionally excluded per the audit spec.)
@@ -83,12 +84,13 @@ async function computeShiftCashBreakdown(
   const cashInDec = sumFor('CASH_IN');
   const cashOutDec = sumFor('CASH_OUT');
   const cashRefundDec = sumFor('REFUND'); // Refund rows are already signed negative.
-  const startingCashDec = toDec(startingCash);
-  const expectedCashDec = startingCashDec
-    .plus(salesCashDec)
-    .plus(cashInDec)
-    .minus(cashOutDec)
-    .plus(cashRefundDec);
+  const expectedCash = calculateExpectedPhysicalCash(
+    startingCash,
+    round2(salesCashDec),
+    round2(cashInDec),
+    round2(cashOutDec),
+    round2(cashRefundDec),
+  );
 
   return {
     startingCash: round2(startingCashDec),
@@ -96,7 +98,7 @@ async function computeShiftCashBreakdown(
     cashIn: round2(cashInDec),
     cashOut: round2(cashOutDec),
     cashRefund: round2(cashRefundDec),
-    expectedCash: round2(expectedCashDec),
+    expectedCash,
     countedCash: 0,
     difference: 0,
     windowEnd: windowEnd.toISOString(),
