@@ -793,7 +793,6 @@ export async function recordGiftCardIssuance(
 export interface GoodsReceiptAccountingParams {
   organizationId: string;
   storeId: string;
-  poId: string;
   /** Persistent GRN identity used for journal traceability and reconciliation. */
   goodsReceiptId: string;
   poNumber: string;
@@ -814,7 +813,7 @@ export async function recordGoodsReceiptEntry(
   tx: Prisma.TransactionClient,
   params: GoodsReceiptAccountingParams
 ): Promise<void> {
-  const { organizationId, storeId, poId, goodsReceiptId, poNumber, grossAmount, receivedById } = params;
+  const { organizationId, storeId, goodsReceiptId, poNumber, grossAmount, receivedById } = params;
   const vatRate = params.vatRate ?? 16;
 
   if (grossAmount <= 0) return; // zero-value receipt ⇒ nothing to post
