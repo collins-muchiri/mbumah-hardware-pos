@@ -34,6 +34,7 @@ import { systemLog, withErrorBoundary } from '@/lib/logger';
 import { LogSeverity, LogComponent, PaymentStatus } from '@/lib/types';
 import { isMpesaTerminalStatus, mpesaCallbackClaimWhere } from '@/lib/mpesa-state';
 import { validateSuccessfulMpesaCallback, verifyMpesaCallbackToken } from '@/lib/mpesa-callback-security';
+import { resolveMpesaEnvironment } from '@/lib/mpesa-environment';
 import { isRateLimited } from '@/lib/rate-limit';
 import { getClientIp } from '@/lib/security';
 import { readJsonBody, bodyDoorRejected } from '@/lib/request-body';
@@ -108,27 +109,29 @@ async function logSecurityEvent(opts: {
  */
 async function authorizeCallback(request: NextRequest): Promise<Response | null> {
   const url = new URL(request.url);
+  let environment: ReturnType<typeof resolveMpesaEnvironment>;
+  try {
+    environment = resolveMpesaEnvironment();
+  } catch (error) {
+    await logSecurityEvent({
+      eventType: 'UNAUTHORIZED_ACCESS',
+      severity: 'CRITICAL',
+      request,
+      details: { reason: 'mpesa_environment_not_configured' },
+    });
+    return Response.json(
+      { success: false, error: error instanceof Error ? error.message : 'M-Pesa environment is invalid.' },
+      { status: 503 },
+    );
+  }
+
   const verdict = verifyMpesaCallbackToken(
     process.env.MPESA_CALLBACK_TOKEN,
     url.searchParams.get('callbackToken'),
-    (() => {
-      const mockOnly =
-        process.env.MPESA_ENVIRONMENT === 'mock' || process.env.APP_MODE === 'local-offline';
-      const hasDarajaCredentials = Boolean(
-        process.env.MPESA_CONSUMER_KEY &&
-        process.env.MPESA_CONSUMER_SECRET &&
-        process.env.MPESA_PASSKEY &&
-        process.env.MPESA_SHORTCODE,
-      );
-      return hasDarajaCredentials || (process.env.NODE_ENV === 'production' && !mockOnly);
-    })(),
+    environment !== 'mock',
   );
 
-  if (verdict === 'not-configured') {
-    // Local mock callbacks remain usable without a token. Real Daraja calls
-    // cannot be initiated without the token (mpesa-daraja.ts enforces it).
-    return null;
-  }
+  if (verdict === 'not-configured') return null;
 
   if (verdict === 'misconfigured') {
     await logSecurityEvent({

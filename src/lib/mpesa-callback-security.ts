@@ -10,9 +10,11 @@ export type CallbackTokenVerdict = 'valid' | 'invalid' | 'not-configured' | 'mis
 export function verifyMpesaCallbackToken(
   expectedToken: string | undefined,
   suppliedToken: string | null,
-  isProduction: boolean,
+  requireToken: boolean,
 ): CallbackTokenVerdict {
-  if (!expectedToken) return isProduction ? 'misconfigured' : 'not-configured';
+  if (!requireToken && !expectedToken) return 'not-configured';
+  if (!requireToken && expectedToken && !suppliedToken) return 'not-configured';
+  if (!expectedToken) return 'misconfigured';
   if (expectedToken.length < 32) return 'misconfigured';
   if (!suppliedToken) return 'invalid';
 
@@ -69,6 +71,7 @@ export type MpesaCallbackValidationReason =
   | 'stored_phone_missing'
   | 'callback_phone_missing_or_invalid'
   | 'phone_mismatch'
+  | 'stored_merchant_request_id_missing'
   | 'merchant_request_id_missing'
   | 'merchant_request_id_mismatch';
 
@@ -124,13 +127,14 @@ export function validateSuccessfulMpesaCallback(
     return { valid: false, reason: 'phone_mismatch' };
   }
 
-  if (expected.merchantRequestId) {
-    if (!received.merchantRequestId) {
-      return { valid: false, reason: 'merchant_request_id_missing' };
-    }
-    if (received.merchantRequestId !== expected.merchantRequestId) {
-      return { valid: false, reason: 'merchant_request_id_mismatch' };
-    }
+  if (!expected.merchantRequestId) {
+    return { valid: false, reason: 'stored_merchant_request_id_missing' };
+  }
+  if (!received.merchantRequestId) {
+    return { valid: false, reason: 'merchant_request_id_missing' };
+  }
+  if (received.merchantRequestId !== expected.merchantRequestId) {
+    return { valid: false, reason: 'merchant_request_id_mismatch' };
   }
 
   return { valid: true };
