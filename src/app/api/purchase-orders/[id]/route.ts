@@ -507,10 +507,10 @@ async function updatePurchaseOrderHandler(
               throw new Error(`Product ${item.productId} not found during GRN receive.`);
             }
             const wac = calculateWeightedAverageCost({
-              currentStock: productBefore.quantityInStock,
-              currentWac: productBefore.costPrice,
+              currentStock: Number(productBefore.quantityInStock),
+              currentWac: Number(productBefore.costPrice),
               incomingStock: recv.receivedQty,
-              incomingUnitCost: item.unitCost,
+              incomingUnitCost: Number(item.unitCost),
             });
             await tx.product.update({
               where: { id: item.productId },
@@ -586,6 +586,7 @@ async function updatePurchaseOrderHandler(
           await recordGoodsReceiptEntry(tx, {
             organizationId: store?.organizationId || 'org_mbumah',
             storeId: existing.storeId,
+            poId: existing.id,
             goodsReceiptId: goodsReceipt.id,
             poNumber: existing.poNumber,
             grossAmount: receivedGrossValue,
