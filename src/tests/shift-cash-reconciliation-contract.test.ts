@@ -36,7 +36,8 @@ describe('shift-scoped physical cash audit contract', () => {
   it('does not record M-Pesa callback settlements as physical cash sales', () => {
     const callback = read('src/app/api/payments/mpesa/callback/route.ts');
     expect(callback).not.toContain('cashDrawerLog.create');
-    expect(callback).toContain('MPESA_ACCOUNT');
+    expect(callback).toContain('tx.payment.updateMany');
+    expect(callback).toContain('tx.journalEntry.update');
   });
 
   it('links additional cash inflows and outflows to the operator shift', () => {
