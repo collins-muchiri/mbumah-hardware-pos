@@ -40,7 +40,7 @@ describe('goods receipt idempotency and audit trail contract', () => {
     expect(route).toContain("referenceType: 'GOODS_RECEIPT'");
     expect(route).toContain('referenceId: goodsReceipt.id');
     expect(route).toContain('goodsReceiptId: goodsReceipt.id');
-    expect(helper).toContain('referenceId: goodsReceiptId');
+    expect(helper).toContain('referenceId: receiptReferenceId');
     expect(helper).toContain("referenceType: 'GOODS_RECEIPT'");
   });
 
