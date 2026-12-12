@@ -1,0 +1,12 @@
+title = "Gitleaks configuration"
+
+[[allowlists]]
+description = "Non-secret client-side storage namespace constant; verified identical in its implementation and source-contract test."
+regexTarget = "line"
+paths = [
+  '''^src/lib/order-handoff\.ts$''',
+  '''^src/tests/order-handover-v2416\.test\.ts$''',
+]
+regexes = [
+  '''mbumah\.order-handoff\.v1''',
+]
