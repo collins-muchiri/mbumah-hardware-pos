@@ -28,6 +28,7 @@ import { db } from '@/lib/db';
 import { systemLog } from '@/lib/logger';
 import { LogSeverity, LogComponent } from '@/lib/types';
 import { normalisePhone } from '@/lib/mpesa-daraja';
+import { assertDarajaCredentials, getDarajaBaseUrl, resolveMpesaEnvironment } from '@/lib/mpesa-environment';
 
 export interface PayrollB2CRequest {
   phone: string;
@@ -104,14 +105,13 @@ function newConversationId(): string {
 
 /** Perform the Daraja B2C payment request. Returns the conversation refs. */
 async function darajaB2CRequest(params: {
-  isProduction: boolean;
+  baseUrl: string;
   phone: string;
   amount: number;
   originatorConversationId: string;
   remarks: string;
 }): Promise<{ conversationId: string; responseCode: string; responseDescription: string }> {
-  const { isProduction, phone, amount, originatorConversationId, remarks } = params;
-  const baseUrl = isProduction ? 'https://api.safaricom.co.ke' : 'https://sandbox.safaricom.co.ke';
+  const { baseUrl, phone, amount, originatorConversationId, remarks } = params;
 
   const consumerKey = process.env.MPESA_CONSUMER_KEY as string;
   const consumerSecret = process.env.MPESA_CONSUMER_SECRET as string;
@@ -208,8 +208,19 @@ export async function initiatePayrollB2C(req: PayrollB2CRequest): Promise<Payrol
 
   const originatorConversationId = newConversationId();
 
-  // REAL DARAJA PATH
-  if (isB2CConfigured()) {
+  const environment = resolveMpesaEnvironment();
+
+  // Real modes are explicit and fail closed when payroll credentials are incomplete.
+  if (environment !== 'mock') {
+    assertDarajaCredentials(environment, {
+      MPESA_CONSUMER_KEY: Boolean(process.env.MPESA_CONSUMER_KEY),
+      MPESA_CONSUMER_SECRET: Boolean(process.env.MPESA_CONSUMER_SECRET),
+      MPESA_SHORTCODE: Boolean(process.env.MPESA_SHORTCODE),
+      MPESA_INITIATOR_NAME: Boolean(process.env.MPESA_INITIATOR_NAME),
+      MPESA_INITIATOR_CREDENTIAL: Boolean(
+        process.env.MPESA_INITIATOR_PASSWORD || process.env.MPESA_SECURITY_CREDENTIAL,
+      ),
+    });
     const row = await db.mpesaTransaction.create({
       data: {
         storeId: req.storeId,
@@ -222,7 +233,7 @@ export async function initiatePayrollB2C(req: PayrollB2CRequest): Promise<Payrol
     });
     try {
       const daraja = await darajaB2CRequest({
-        isProduction: process.env.NODE_ENV === 'production',
+        baseUrl: getDarajaBaseUrl(environment),
         phone: formattedPhone,
         amount,
         originatorConversationId,
@@ -247,7 +258,7 @@ export async function initiatePayrollB2C(req: PayrollB2CRequest): Promise<Payrol
           payrollDetailId: req.payrollDetailId,
           conversationId: originatorConversationId,
           amount,
-          mode: 'daraja',
+          environment,
         },
       }).catch(() => {});
       return {
@@ -268,7 +279,6 @@ export async function initiatePayrollB2C(req: PayrollB2CRequest): Promise<Payrol
           resultDesc: (error instanceof Error ? error.message : 'B2C initiation failed').slice(0, 250),
         },
       });
-      // Re-throw: for payroll the caller must NOT silently pretend money moved.
       throw error;
     }
   }
@@ -338,8 +348,19 @@ export async function queryPayrollB2CStatus(params: {
   storeId: string;
   employeeCode: string;
 }): Promise<B2CStatusQueryResult> {
-  if (isB2CConfigured()) {
-    const baseUrl = process.env.NODE_ENV === 'production' ? 'https://api.safaricom.co.ke' : 'https://sandbox.safaricom.co.ke';
+  const environment = resolveMpesaEnvironment();
+
+  if (environment !== 'mock') {
+    assertDarajaCredentials(environment, {
+      MPESA_CONSUMER_KEY: Boolean(process.env.MPESA_CONSUMER_KEY),
+      MPESA_CONSUMER_SECRET: Boolean(process.env.MPESA_CONSUMER_SECRET),
+      MPESA_SHORTCODE: Boolean(process.env.MPESA_SHORTCODE),
+      MPESA_INITIATOR_NAME: Boolean(process.env.MPESA_INITIATOR_NAME),
+      MPESA_INITIATOR_CREDENTIAL: Boolean(
+        process.env.MPESA_INITIATOR_PASSWORD || process.env.MPESA_SECURITY_CREDENTIAL,
+      ),
+    });
+    const baseUrl = getDarajaBaseUrl(environment);
     const consumerKey = process.env.MPESA_CONSUMER_KEY as string;
     const consumerSecret = process.env.MPESA_CONSUMER_SECRET as string;
     const auth = Buffer.from(`${consumerKey}:${consumerSecret}`).toString('base64');

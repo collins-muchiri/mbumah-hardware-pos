@@ -16,6 +16,7 @@ import { withErrorBoundary, systemLog } from '@/lib/logger';
 import { LogSeverity, LogComponent } from '@/lib/types';
 import { withSessionAuth } from '@/lib/auth';
 import { isMpesaTerminalStatus, mapDarajaResultCode } from '@/lib/mpesa-state';
+import { assertDarajaCredentials, getDarajaBaseUrl, resolveMpesaEnvironment } from '@/lib/mpesa-environment';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,11 +35,8 @@ function darajaTimestamp(d: Date): string {
 async function fetchDarajaToken(
   consumerKey: string,
   consumerSecret: string,
-  isProduction: boolean,
+  baseUrl: string,
 ): Promise<string> {
-  const baseUrl = isProduction
-    ? 'https://api.safaricom.co.ke'
-    : 'https://sandbox.safaricom.co.ke';
   const url = `${baseUrl}/oauth/v1/generate?grant_type=client_credentials`;
   const auth = Buffer.from(`${consumerKey}:${consumerSecret}`).toString('base64');
   const res = await fetch(url, {
@@ -100,26 +98,41 @@ async function statusHandler(...args: unknown[]): Promise<Response> {
     });
   }
 
-  // Try Daraja live query if configured.
-  const consumerKey = process.env.MPESA_CONSUMER_KEY;
-  const consumerSecret = process.env.MPESA_CONSUMER_SECRET;
-  const shortcode = process.env.MPESA_SHORTCODE;
-  const passkey = process.env.MPESA_PASSKEY;
-  const isProduction = process.env.NODE_ENV === 'production';
-  const darajaConfigured = Boolean(
-    consumerKey && consumerSecret && shortcode && passkey,
-  );
+  // The explicit selector, not NODE_ENV, decides whether this request
+  // may contact Safaricom. Mock mode never calls a live gateway.
+  let environment: ReturnType<typeof resolveMpesaEnvironment>;
+  try {
+    environment = resolveMpesaEnvironment();
+  } catch (error) {
+    return Response.json(
+      { success: false, error: error instanceof Error ? error.message : 'M-Pesa environment is invalid.' },
+      { status: 503 },
+    );
+  }
 
-  if (darajaConfigured) {
+  if (environment !== 'mock') {
+    const consumerKey = process.env.MPESA_CONSUMER_KEY || '';
+    const consumerSecret = process.env.MPESA_CONSUMER_SECRET || '';
+    const shortcode = process.env.MPESA_SHORTCODE || '';
+    const passkey = process.env.MPESA_PASSKEY || '';
+
     try {
-      const token = await fetchDarajaToken(
-        consumerKey!,
-        consumerSecret!,
-        isProduction,
+      assertDarajaCredentials(environment, {
+        MPESA_CONSUMER_KEY: Boolean(consumerKey),
+        MPESA_CONSUMER_SECRET: Boolean(consumerSecret),
+        MPESA_SHORTCODE: Boolean(shortcode),
+        MPESA_PASSKEY: Boolean(passkey),
+      });
+    } catch (error) {
+      return Response.json(
+        { success: false, error: error instanceof Error ? error.message : 'Daraja credentials are incomplete.' },
+        { status: 503 },
       );
-      const baseUrl = isProduction
-        ? 'https://api.safaricom.co.ke'
-        : 'https://sandbox.safaricom.co.ke';
+    }
+
+    try {
+      const baseUrl = getDarajaBaseUrl(environment);
+      const token = await fetchDarajaToken(consumerKey, consumerSecret, baseUrl);
       const timestamp = darajaTimestamp(new Date());
       const password = Buffer.from(
         `${shortcode}${passkey}${timestamp}`,
@@ -147,10 +160,8 @@ async function statusHandler(...args: unknown[]): Promise<Response> {
       const resultDesc = json.ResultDesc || '';
       const providerStatus = mapDarajaResultCode(resultCode);
 
-      // Daraja's query endpoint is observational. A query result is not the
-      // settlement event: successful STK queries do not reliably carry the
-      // receipt metadata required by the ledger, inventory and payment rows.
-      // Only the callback path may atomically settle/compensate those records.
+      // Daraja's query endpoint is observational. It does not settle the local
+      // sale, payment or ledger; only a verified callback performs settlement.
       return Response.json({
         success: true,
         data: {
@@ -173,12 +184,10 @@ async function statusHandler(...args: unknown[]): Promise<Response> {
         action: 'MPESA_STATUS_QUERY_ERROR',
         component: LogComponent.PAYMENT,
         severity: LogSeverity.WARN,
-        message: `Daraja STK query failed for ${checkoutRequestId}: ${
-          error instanceof Error ? error.message : 'Unknown error'
-        }`,
-        metadata: { checkoutRequestId },
+        message: `Daraja STK query failed for ${checkoutRequestId}: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        metadata: { checkoutRequestId, environment },
       });
-      // fall through to local-only response
+      // Return the local status below; a query failure never changes settlement.
     }
   }
 
