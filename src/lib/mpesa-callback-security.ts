@@ -40,6 +40,9 @@ export function buildMpesaCallbackUrl(baseUrl: string, token: string): string {
   if (callbackUrl.protocol !== 'https:') {
     throw new Error('MPESA_CALLBACK_URL must use HTTPS for Daraja callbacks.');
   }
+  if (callbackUrl.username || callbackUrl.password) {
+    throw new Error('MPESA_CALLBACK_URL must not contain embedded Basic Authorization credentials.');
+  }
 
   callbackUrl.searchParams.set('callbackToken', token);
   return callbackUrl.toString();

@@ -34,6 +34,7 @@ describe('M-Pesa callback URL', () => {
 
   it('rejects non-HTTPS callback URLs and short tokens', () => {
     expect(() => buildMpesaCallbackUrl('http://localhost/callback', token)).toThrow(/HTTPS/);
+    expect(() => buildMpesaCallbackUrl('https://user:pass@pos.example/callback', token)).toThrow(/Basic Authorization/);
     expect(() => buildMpesaCallbackUrl('https://pos.example/callback', 'short')).toThrow(/32 characters/);
   });
 });
