@@ -52,6 +52,23 @@ export function prorateBaseQuantity(
     .toNumber();
 }
 
+/**
+ * Return the unrefunded base quantity after earlier refund tranches. Used by
+ * the final tranche to absorb any prior four-decimal proration residual.
+ */
+export function remainingBaseQuantity(
+  originalBaseQuantity: CostNumeric,
+  previouslyRefundedBaseQuantity: CostNumeric,
+): number {
+  const original = decimal(originalBaseQuantity, 'originalBaseQuantity');
+  const refunded = decimal(previouslyRefundedBaseQuantity, 'previouslyRefundedBaseQuantity');
+  const remaining = original.minus(refunded);
+  if (original.lt(0) || refunded.lt(0) || remaining.lt(0)) {
+    throw new Error('Previously refunded base quantity cannot exceed the original base quantity.');
+  }
+  return remaining.toDecimalPlaces(4, Decimal.ROUND_HALF_UP).toNumber();
+}
+
 /** COGS is always unit cost in BASE units × quantity in BASE units. */
 export function calculateBaseUnitCogs(
   costPerBaseUnit: CostNumeric,
