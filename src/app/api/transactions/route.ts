@@ -335,6 +335,7 @@ async function getTransactionsHandler(
       items: t.items?.map((i) => ({
         ...i,
         quantity: Number(i.quantity),
+        baseQuantity: i.baseQuantity === null ? null : Number(i.baseQuantity),
         pricePerUnit: Number(i.pricePerUnit),
         costPrice: Number(i.costPrice),
         discountPercent: Number(i.discountPercent),
