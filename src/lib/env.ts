@@ -187,10 +187,12 @@ const envSchema = z.object({
   LOCAL_DNS_MODE: z.enum(['hosts', 'dnsmasq', 'router-dns', 'manual', 'none']).optional(),
   LOCAL_DOMAIN: z.string().optional(),
   ENABLE_LOCAL_HTTPS: z.string().optional(),
-  // M-Pesa environment selector documented for offline mode ("mock" default
-  // offline). mpesa-daraja.ts currently derives the mode from credentials +
-  // NODE_ENV; declaring the name here documents the intended offline value.
+  // M-Pesa mode is authoritative for Daraja endpoint selection.
   MPESA_ENVIRONMENT: z.enum(['mock', 'sandbox', 'production']).optional(),
+  MPESA_CALLBACK_TOKEN: z.string().optional(),
+  MPESA_CALLBACK_USERNAME: z.string().optional(),
+  MPESA_CALLBACK_PASSWORD: z.string().optional(),
+  MPESA_CALLBACK_IPS: z.string().optional(),
   APP_MODE: z.string().optional(),
 });
 
