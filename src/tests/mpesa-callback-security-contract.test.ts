@@ -34,4 +34,12 @@ describe('M-Pesa callback security route contract', () => {
     const daraja = source('src/lib/mpesa-daraja.ts');
     expect(daraja).toContain('Production M-Pesa credentials are incomplete');
   });
+
+  it('redacts callback bearer tokens from mock logs and debug responses', () => {
+    const mock = source('docker/mpesa-mock/server.js');
+    expect(mock).toContain('function redactCallbackUrl');
+    expect(mock).toContain("url.searchParams.set('callbackToken', '[REDACTED]')");
+    expect(mock).toContain('redactCallbackUrl(request.callBackURL)');
+    expect(mock).not.toContain('console.log(`Callback sent to ${request.callBackURL}');
+  });
 });
