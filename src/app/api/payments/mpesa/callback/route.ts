@@ -114,8 +114,14 @@ async function authorizeCallback(request: NextRequest): Promise<Response | null>
     callbackToken: process.env.MPESA_CALLBACK_TOKEN,
     callbackUsername: process.env.MPESA_CALLBACK_USERNAME,
     callbackPassword: process.env.MPESA_CALLBACK_PASSWORD,
-    remoteIp: getClientIp(request),
+    // x-forwarded-for is trusted only when the deployment proxy is known
+    // to overwrite it. Without that explicit opt-in, do not use it for auth.
+    remoteIp:
+      process.env.MPESA_CALLBACK_TRUST_PROXY === 'true'
+        ? getClientIp(request)
+        : null,
     allowedIps: process.env.MPESA_CALLBACK_IPS,
+    trustedProxy: process.env.MPESA_CALLBACK_TRUST_PROXY === 'true',
   });
 
   if (decision.authorized) return null;
