@@ -14,6 +14,7 @@ import { getSessionFromRequest } from '@/lib/auth';
 // charge line fed a Decimal into a number-typed helper).
 import { toDec, round2 } from '@/lib/utils/financialMath';
 import { readJsonBody, bodyDoorRejected } from '@/lib/request-body';
+import { getActiveShiftId } from '@/lib/shift-cash-drawer';
 
 export const dynamic = 'force-dynamic';
 
@@ -185,11 +186,15 @@ async function processRentalReturnHandler(...args: unknown[]): Promise<Response>
       });
       // Task 12-c: Decimal running balance.
       const drawerBalanceDec = toDec(drawerAgg._sum.amount ?? 0);
+      const cashShiftId = processedBy
+        ? await getActiveShiftId(tx, rental.storeId, processedBy)
+        : null;
 
       await tx.cashDrawerLog.create({
         data: {
           storeId: rental.storeId,
           userId: processedBy || 'system',
+          shiftId: cashShiftId,
           action: 'CASH_IN',
           amount: amountOwed,
           balance: round2(drawerBalanceDec.plus(amountOwed)),
@@ -260,11 +265,15 @@ async function processRentalReturnHandler(...args: unknown[]): Promise<Response>
       });
       // Task 12-c: Decimal running balance.
       const drawerBalanceDec = toDec(drawerAgg._sum.amount ?? 0);
+      const cashShiftId = processedBy
+        ? await getActiveShiftId(tx, rental.storeId, processedBy)
+        : null;
 
       await tx.cashDrawerLog.create({
         data: {
           storeId: rental.storeId,
           userId: processedBy || 'system',
+          shiftId: cashShiftId,
           action: 'CASH_OUT',
           amount: settlement,
           balance: round2(drawerBalanceDec.minus(settlement)),
