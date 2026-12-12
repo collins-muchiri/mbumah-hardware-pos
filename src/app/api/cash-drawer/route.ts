@@ -12,6 +12,7 @@ import { withSessionAuth, getSessionFromRequest } from '@/lib/auth';
 // the POST balance mixed `Number(_sum) + amount` float dust into the ledger.
 import { toDec, round2 } from '@/lib/utils/financialMath';
 import { readJsonBody, bodyDoorRejected } from '@/lib/request-body';
+import { getActiveShiftId } from '@/lib/shift-cash-drawer';
 
 export const dynamic = 'force-dynamic';
 
@@ -201,6 +202,9 @@ async function createCashDrawerHandler(...args: unknown[]): Promise<Response> {
   // are manager-or-above per PERMISSION_MATRIX. OPEN/CASH_IN remain available
   // to any store role (the wrapper below already enforces a valid session).
   const session = await getSessionFromRequest(request);
+  const cashShiftId = session
+    ? await getActiveShiftId(db, storeId, session.userId)
+    : null;
   if (
     (eventType === 'CLOSE' || eventType === 'CASH_OUT') &&
     (!session || !MANAGER_UP_ROLES.includes(session.role))
@@ -241,6 +245,7 @@ async function createCashDrawerHandler(...args: unknown[]): Promise<Response> {
     data: {
       storeId,
       userId,
+      shiftId: cashShiftId,
       action: eventType,
       amount: amountNum,
       balance: newBalance,
