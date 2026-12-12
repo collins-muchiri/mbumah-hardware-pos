@@ -10,6 +10,7 @@ export function resolveMpesaEnvironment(
   configured = process.env.MPESA_ENVIRONMENT,
   nodeEnvironment = process.env.NODE_ENV,
   appMode = process.env.APP_MODE,
+  allowMockInProduction = process.env.MPESA_ALLOW_MOCK_PAYMENTS === 'true',
 ): MpesaEnvironment {
   const value = configured?.trim().toLowerCase();
 
@@ -31,6 +32,17 @@ export function resolveMpesaEnvironment(
   if (value === 'production' && nodeEnvironment !== 'production') {
     throw new Error(
       'MPESA_ENVIRONMENT=production is not permitted when NODE_ENV is not production.',
+    );
+  }
+
+  if (
+    value === 'mock' &&
+    nodeEnvironment === 'production' &&
+    appMode !== 'local-offline' &&
+    !allowMockInProduction
+  ) {
+    throw new Error(
+      'MPESA_ENVIRONMENT=mock is blocked in a production runtime unless APP_MODE=local-offline or MPESA_ALLOW_MOCK_PAYMENTS=true.',
     );
   }
 

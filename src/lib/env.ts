@@ -190,6 +190,7 @@ const envSchema = z.object({
   // One explicit selector governs STK initiation, status queries and B2C.
   // Development defaults to mock; normal production runtimes must set it.
   MPESA_ENVIRONMENT: z.enum(['mock', 'sandbox', 'production']).optional(),
+  MPESA_ALLOW_MOCK_PAYMENTS: z.enum(['true', 'false']).optional(),
   MPESA_CALLBACK_TOKEN: z.string().optional().refine((value) => !value || value.length >= 32, {
     message: 'MPESA_CALLBACK_TOKEN must contain at least 32 characters when configured.',
   }),

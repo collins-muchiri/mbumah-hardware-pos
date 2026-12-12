@@ -7,7 +7,7 @@ import {
 
 describe('M-Pesa environment resolution', () => {
   it('uses the explicit selector in every Node runtime', () => {
-    expect(resolveMpesaEnvironment('mock', 'production')).toBe('mock');
+    expect(resolveMpesaEnvironment('mock', 'production', 'staging', true)).toBe('mock');
     expect(resolveMpesaEnvironment('sandbox', 'production')).toBe('sandbox');
     expect(resolveMpesaEnvironment('production', 'production')).toBe('production');
   });
@@ -20,6 +20,12 @@ describe('M-Pesa environment resolution', () => {
 
   it('requires an explicit selector in a normal production runtime', () => {
     expect(() => resolveMpesaEnvironment(undefined, 'production', 'online')).toThrow(/explicitly set/);
+  });
+
+  it('blocks mock mode in ordinary production unless an operator explicitly approves it', () => {
+    expect(() => resolveMpesaEnvironment('mock', 'production', 'online', false)).toThrow(/blocked in a production runtime/);
+    expect(resolveMpesaEnvironment('mock', 'production', 'staging', true)).toBe('mock');
+    expect(resolveMpesaEnvironment('mock', 'production', 'local-offline', false)).toBe('mock');
   });
 
   it('rejects unknown selectors and prevents live endpoint use from development', () => {
