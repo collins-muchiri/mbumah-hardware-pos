@@ -873,8 +873,6 @@ export async function recordGoodsReceiptEntry(
       description: `Goods receipt for PO ${poNumber} - KES ${supplierLiability.toLocaleString()}`,
       referenceType: 'GOODS_RECEIPT',
       referenceId: goodsReceiptId,
-      referenceDocumentType: 'GOODS_RECEIPT',
-      referenceDocumentId: goodsReceiptId,
       totalDebit,
       totalCredit,
       isPosted: true,
