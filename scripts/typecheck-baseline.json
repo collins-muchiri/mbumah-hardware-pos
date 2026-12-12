@@ -1,0 +1,606 @@
+{
+  "version": 1,
+  "sourceCommit": "424b7d6f45528fe0770e9492318a8107409143b8",
+  "sourceWorkflowRun": 48952731773,
+  "sourceTypecheckJob": 150563674432,
+  "capturedDiagnostics": 282,
+  "policy": "No new TypeScript diagnostics. Existing diagnostics must be fixed; do not add new ones.",
+  "diagnostics": [
+    {
+      "fingerprint": "src/app/(shell)/tabs/dashboard-tab.tsx|TS2322|Type '{ categoryId: string; categoryName: string; color: string | null; revenue: number; quantitySold: number; }[] | null' is not assignable to type '({ categoryId: string; categoryName: string; color: string | null; revenue: string | number; quantitySold: string | number; } | null)[] | undefined'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/dashboard-tab.tsx|TS2322|Type 'TopProduct[] | null' is not assignable to type '({ productId: string; productName: string; totalQuantity: string | number; totalRevenue: string | number; } | null)[] | undefined'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/dashboard/DashboardStats.tsx|TS2339|Property 'hourlySalesBreakdown' does not exist on type 'DashboardStats'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/dashboard/DashboardStats.tsx|TS2339|Property 'recentTransactions' does not exist on type 'DashboardStats'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/dashboard/DashboardStats.tsx|TS2339|Property 'topSellingCategories' does not exist on type 'DashboardStats'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/dashboard/HourlySalesWidget.tsx|TS2339|Property 'amount' does not exist on type 'never'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/dashboard/HourlySalesWidget.tsx|TS2339|Property 'hour' does not exist on type 'never'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/dashboard/RecentTransactions.tsx|TS2339|Property 'hourlySalesBreakdown' does not exist on type 'DashboardStats'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/dashboard/RecentTransactions.tsx|TS2339|Property 'recentTransactions' does not exist on type 'DashboardStats'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/dashboard/RecentTransactions.tsx|TS2339|Property 'topSellingCategories' does not exist on type 'DashboardStats'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/debt-management-tab.tsx|TS18048|'result' is possibly 'undefined'.",
+      "count": 4
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/debt-management-tab.tsx|TS2322|Type 'unknown' is not assignable to type 'ReactNode'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/debt-management-tab.tsx|TS2339|Property 'byChannel' does not exist on type '{ totalPointsEarned: number; totalEarnCount: number; totalPointsRedeemed: number; totalRedeemCount: number; buckets?: Record<string, { points: number; count: number; }> | undefined; totalSales?: number | undefined; totalTax?: number | undefined; totalWht?: number | undefined; count?: number | undefined; }'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/debt-management-tab.tsx|TS2339|Property 'byStatus' does not exist on type '{ totalPointsEarned: number; totalEarnCount: number; totalPointsRedeemed: number; totalRedeemCount: number; buckets?: Record<string, { points: number; count: number; }> | undefined; totalSales?: number | undefined; totalTax?: number | undefined; totalWht?: number | undefined; count?: number | undefined; }'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/debt-management-tab.tsx|TS2339|Property 'customerCount' does not exist on type '{ totalPointsEarned: number; totalEarnCount: number; totalPointsRedeemed: number; totalRedeemCount: number; buckets?: Record<string, { points: number; count: number; }> | undefined; totalSales?: number | undefined; totalTax?: number | undefined; totalWht?: number | undefined; count?: number | undefined; }'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/debt-management-tab.tsx|TS2339|Property 'total' does not exist on type '{ totalPointsEarned: number; totalEarnCount: number; totalPointsRedeemed: number; totalRedeemCount: number; buckets?: Record<string, { points: number; count: number; }> | undefined; totalSales?: number | undefined; totalTax?: number | undefined; totalWht?: number | undefined; count?: number | undefined; }'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/debt-management-tab.tsx|TS2339|Property 'totalOverdue' does not exist on type '{ totalPointsEarned: number; totalEarnCount: number; totalPointsRedeemed: number; totalRedeemCount: number; buckets?: Record<string, { points: number; count: number; }> | undefined; totalSales?: number | undefined; totalTax?: number | undefined; totalWht?: number | undefined; count?: number | undefined; }'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/debt-management-tab.tsx|TS2345|Argument of type 'ReminderScheduleResult | undefined' is not assignable to parameter of type 'SetStateAction<ReminderScheduleResult | null>'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/debt-management-tab.tsx|TS2551|Property 'byBucket' does not exist on type '{ totalPointsEarned: number; totalEarnCount: number; totalPointsRedeemed: number; totalRedeemCount: number; buckets?: Record<string, { points: number; count: number; }> | undefined; totalSales?: number | undefined; totalTax?: number | undefined; totalWht?: number | undefined; count?: number | undefined; }'. Did you mean 'buckets'?",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/etims-tab.tsx|TS2339|Property 'businessName' does not exist on type 'ApiResponse<KraBusinessProfileItem | null>'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/etims-tab.tsx|TS2339|Property 'businessPin' does not exist on type 'ApiResponse<KraBusinessProfileItem | null>'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/etims-tab.tsx|TS2339|Property 'byStatus' does not exist on type '{ totalPointsEarned: number; totalEarnCount: number; totalPointsRedeemed: number; totalRedeemCount: number; buckets?: Record<string, { points: number; count: number; }> | undefined; totalSales?: number | undefined; totalTax?: number | undefined; totalWht?: number | undefined; count?: number | undefined; }'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/etims-tab.tsx|TS2339|Property 'environment' does not exist on type 'ApiResponse<KraBusinessProfileItem | null>'.",
+      "count": 4
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/etims-tab.tsx|TS2339|Property 'isActive' does not exist on type 'ApiResponse<KraBusinessProfileItem | null>'.",
+      "count": 3
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/etims-tab.tsx|TS2339|Property 'kraUsername' does not exist on type 'ApiResponse<KraBusinessProfileItem | null>'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/etims-tab.tsx|TS2339|Property 'length' does not exist on type 'ApiResponse<KraSubmissionItem[]>'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/etims-tab.tsx|TS2339|Property 'map' does not exist on type 'ApiResponse<KraSubmissionItem[]>'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/etims-tab.tsx|TS2339|Property 'passwordConfigured' does not exist on type 'ApiResponse<KraBusinessProfileItem | null>'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/etims-tab.tsx|TS2339|Property 'registrationDate' does not exist on type 'ApiResponse<KraBusinessProfileItem | null>'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/etims-tab.tsx|TS2339|Property 'submissionStatus' does not exist on type 'ApiResponse<InvoiceForKraItem>'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/etims-tab.tsx|TS2339|Property 'tokenConfigured' does not exist on type 'ApiResponse<KraBusinessProfileItem | null>'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/etims-tab.tsx|TS2339|Property 'tokenExpiresAt' does not exist on type 'ApiResponse<KraBusinessProfileItem | null>'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/etims-tab.tsx|TS2339|Property 'total' does not exist on type '{ totalPointsEarned: number; totalEarnCount: number; totalPointsRedeemed: number; totalRedeemCount: number; buckets?: Record<string, { points: number; count: number; }> | undefined; totalSales?: number | undefined; totalTax?: number | undefined; totalWht?: number | undefined; count?: number | undefined; }'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/financial-tab.tsx|TS2345|Argument of type '{ storeId: string; description: string; referenceType: string; lines: { accountId: string; debit: number; credit: number; description?: string | undefined; }[]; createdBy?: string | undefined; }' is not assignable to parameter of type 'JournalEntryDTO'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/financial-tab.tsx|TS2345|Argument of type 'JournalEntryItem' is not assignable to parameter of type '{ isPosted: boolean; isApproved: boolean; isVoided: boolean; }'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/loyalty-tab.tsx|TS2322|Type '{ backgroundColor: `${string}20`; color: string | null; } | undefined' is not assignable to type 'CSSProperties | undefined'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/loyalty-tab.tsx|TS2322|Type 'string | null' is not assignable to type 'BackgroundColor | undefined'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/loyalty-tab.tsx|TS2322|Type 'string | null' is not assignable to type 'Color | undefined'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/messaging-tab.tsx|TS2345|Argument of type '{ customerId?: string | undefined; phone: string; channel: \"SMS\" | \"WHATSAPP\" | \"BOTH\"; messageType: \"PROMOTION\" | \"DEBT_REMINDER\" | \"BALANCE_UPDATE\" | \"CUSTOM\" | \"PAYMENT_CONFIRMATION\"; subject?: string | undefined; content: string; storeId?: string | undefined; }' is not assignable to parameter of type '{ storeId: string; customerId?: string | undefined; phone?: string | undefined; channel: string; messageType: string; subject?: string | undefined; content: string; createdBy?: string | undefined; }'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/pos-tab.tsx|TS18046|'c' is of type 'unknown'.",
+      "count": 10
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/pos-tab.tsx|TS18046|'product' is of type 'unknown'.",
+      "count": 30
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/pos-tab.tsx|TS18047|'a' is possibly 'null'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/pos-tab.tsx|TS18047|'b' is possibly 'null'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/pos-tab.tsx|TS2322|Type 'unknown' is not assignable to type 'ProductListItem'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/pos-tab.tsx|TS2339|Property 'lineTotal' does not exist on type 'TransactionItem'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/pos-tab.tsx|TS2339|Property 'productName' does not exist on type 'TransactionItem'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/pos-tab.tsx|TS2339|Property 'quantity' does not exist on type 'TransactionItem'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/pos-tab.tsx|TS2339|Property 'unitType' does not exist on type 'TransactionItem'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/pos-tab.tsx|TS2345|Argument of type '() => (AffinitySuggestion | null)[]' is not assignable to parameter of type '() => AffinitySuggestion[]'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/pos-tab.tsx|TS2345|Argument of type 'unknown' is not assignable to parameter of type 'ProductListItem'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/pos-tab.tsx|TS2503|Cannot find namespace 'JSX'.",
+      "count": 5
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/pos-tab.tsx|TS2561|Object literal may only specify known properties, but 'giftCardCode' does not exist in type 'PaymentDetails'. Did you mean to write 'giftCardId'?",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/pos-tab.tsx|TS2677|A type predicate's type must be assignable to its parameter's type.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/purchase-orders-tab.tsx|TS2322|Type 'number | null | undefined' is not assignable to type 'number | null'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/purchase-orders-tab.tsx|TS2322|Type 'string | Element' is not assignable to type 'string'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/purchase-orders-tab.tsx|TS2339|Property 'name' does not exist on type '{ productId?: string | undefined; variance?: string | number | null | undefined; bookCost?: string | number | null | undefined; }'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/purchase-orders-tab.tsx|TS2339|Property 'sku' does not exist on type '{ productId?: string | undefined; variance?: string | number | null | undefined; bookCost?: string | number | null | undefined; }'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/purchase-orders-tab.tsx|TS2345|Argument of type 'number | null' is not assignable to parameter of type 'number'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/purchase-orders-tab.tsx|TS2345|Argument of type 'string' is not assignable to parameter of type 'CadenceBand'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/reports-tab.tsx|TS18047|'p.remainingStock' is possibly 'null'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/reports-tab.tsx|TS2322|Type '\"inventory\" | \"sales\" | \"trends\"' is not assignable to type '\"inventory\" | \"sales\"'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/reports-tab.tsx|TS2339|Property 'healthyStockCount' does not exist on type '{ totalPointsEarned: number; totalEarnCount: number; totalPointsRedeemed: number; totalRedeemCount: number; buckets?: Record<string, { points: number; count: number; }> | undefined; totalSales?: number | undefined; totalTax?: number | undefined; totalWht?: number | undefined; count?: number | undefined; }'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/reports-tab.tsx|TS2339|Property 'lowStockCount' does not exist on type '{ totalPointsEarned: number; totalEarnCount: number; totalPointsRedeemed: number; totalRedeemCount: number; buckets?: Record<string, { points: number; count: number; }> | undefined; totalSales?: number | undefined; totalTax?: number | undefined; totalWht?: number | undefined; count?: number | undefined; }'.",
+      "count": 8
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/reports-tab.tsx|TS2339|Property 'outOfStockCount' does not exist on type '{ totalPointsEarned: number; totalEarnCount: number; totalPointsRedeemed: number; totalRedeemCount: number; buckets?: Record<string, { points: number; count: number; }> | undefined; totalSales?: number | undefined; totalTax?: number | undefined; totalWht?: number | undefined; count?: number | undefined; }'.",
+      "count": 8
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/reports-tab.tsx|TS2339|Property 'totalProducts' does not exist on type '{ totalPointsEarned: number; totalEarnCount: number; totalPointsRedeemed: number; totalRedeemCount: number; buckets?: Record<string, { points: number; count: number; }> | undefined; totalSales?: number | undefined; totalTax?: number | undefined; totalWht?: number | undefined; count?: number | undefined; }'.",
+      "count": 11
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/reports-tab.tsx|TS2339|Property 'totalStockValue' does not exist on type '{ totalPointsEarned: number; totalEarnCount: number; totalPointsRedeemed: number; totalRedeemCount: number; buckets?: Record<string, { points: number; count: number; }> | undefined; totalSales?: number | undefined; totalTax?: number | undefined; totalWht?: number | undefined; count?: number | undefined; }'.",
+      "count": 7
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/suppliers-tab.tsx|TS18047|'po.totalAmount' is possibly 'null'.",
+      "count": 3
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/suppliers-tab.tsx|TS2345|Argument of type 'number | null' is not assignable to parameter of type 'number'.",
+      "count": 3
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/suppliers-tab.tsx|TS2345|Argument of type 'string | undefined' is not assignable to parameter of type '{ notes?: string | undefined; approvedById?: string | undefined; cancelledById?: string | undefined; } | undefined'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/transactions-tab.tsx|TS2345|Argument of type 'ApiResponse<TransactionItem>' is not assignable to parameter of type 'TransactionItem'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/vouchers-tab.tsx|TS2339|Property 'finalTotal' does not exist on type '{ voucherCode: string; voucherName: string; voucherType: string; id: string; discountAmount: number; createdAt: string; }'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/vouchers-tab.tsx|TS2339|Property 'originalTotal' does not exist on type '{ voucherCode: string; voucherName: string; voucherType: string; id: string; discountAmount: number; createdAt: string; }'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/(shell)/tabs/vouchers-tab.tsx|TS2339|Property 'redeemedBy' does not exist on type '{ voucherCode: string; voucherName: string; voucherType: string; id: string; discountAmount: number; createdAt: string; }'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/api/cron/b2c-recovery/route.ts|TS2345|Argument of type '(request: Request) => Promise<Response>' is not assignable to parameter of type '(...args: unknown[]) => Promise<Response>'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/api/debt-payment-plans/[id]/route.ts|TS2352|Conversion of type '{ status: PlanStatus; amountPaid: number; balance: number; installmentsPaid: number; installmentsOverdue: number; installments: { id: string; status: string; createdAt: Date; ... 11 more ...; waiverReason: string | null; }[]; ... 24 more ...; completedAt: Date | null; }' to type '{ customer: { name: string; id: string; phone: string | null; email: string | null; currentDebtBalance: Decimal; debtLimit: Decimal; }; debtLedger: { id: string; status: string; balance: Decimal; amountOwed: Decimal; amountPaid: Decimal; dueDate: Date; }; createdBy: { ...; }; approvedBy: { ...; } | null; installment...' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/api/employees/route.ts|TS2304|Cannot find name 'toMoney'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/api/financial/journal/[id]/route.ts|TS2322|Type 'string | null' is not assignable to type 'string | StringFilter<\"Expense\"> | undefined'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/api/financial/journal/[id]/route.ts|TS2345|Argument of type 'Request' is not assignable to parameter of type 'NextRequest'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/api/financial/payments/[id]/route.ts|TS2345|Argument of type 'Request' is not assignable to parameter of type 'NextRequest'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/api/health/system-status/route.ts|TS2322|Type 'AccessControlMetrics' is not assignable to type 'Record<string, unknown>'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/api/health/system-status/route.ts|TS2339|Property 'isoRef' does not exist on type 'RetentionPolicy'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/api/health/system-status/route.ts|TS2339|Property 'name' does not exist on type 'RetentionPolicy'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/api/health/system-status/route.ts|TS2339|Property 'purgeableCount' does not exist on type 'RetentionPolicy'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/api/kra/submit/route.ts|TS2362|The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.",
+      "count": 4
+    },
+    {
+      "fingerprint": "src/app/api/leave-types/route.ts|TS2345|Argument of type '{ userId: string; role: string; email: string; }' is not assignable to parameter of type 'AuthSession'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/api/logs/client-error/route.ts|TS2554|Expected 2-3 arguments, but got 1.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/api/messages/conversations/[id]/messages/route.ts|TS2322|Type 'string | null' is not assignable to type 'string | undefined'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/api/messages/conversations/[id]/route.ts|TS2322|Type 'string | null' is not assignable to type 'string | undefined'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/app/api/messages/conversations/[id]/route.ts|TS2339|Property 'response' does not exist on type '{ ok: true; conversation: { id: string; createdAt: Date; updatedAt: Date; type: string; storeId: string | null; title: string | null; participantIds: string; lastMessageAt: Date | null; lastMessagePreview: string | null; }; } | { ...; }'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/api/products/bundles/route.ts|TS2362|The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.",
+      "count": 3
+    },
+    {
+      "fingerprint": "src/app/api/purchase-orders/[id]/route.ts|TS2322|Type 'Decimal' is not assignable to type 'number'.",
+      "count": 3
+    },
+    {
+      "fingerprint": "src/app/api/recommendations/frequently-bought/route.ts|TS2322|Type '({ productId: string; name: string; sku: string; pricePerUnit: Decimal; quantityInStock: Decimal; coOccurrenceCount: number; categoryName: string | null; } | null)[]' is not assignable to type 'RecommendationItem[]'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/api/recommendations/frequently-bought/route.ts|TS2677|A type predicate's type must be assignable to its parameter's type.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/api/stock-takes/[id]/cancel/route.ts|TS2554|Expected 1 arguments, but got 4.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/api/stock-takes/[id]/close/route.ts|TS2554|Expected 1 arguments, but got 4.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/api/stock-takes/route.ts|TS2554|Expected 1 arguments, but got 4.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/api/store-transfers/[id]/route.ts|TS18046|'item.quantity' is of type 'unknown'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/api/subcategories/route.ts|TS2339|Property '_count' does not exist on type '{ id: string; name: string; }'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/api/trends/analysis/route.ts|TS2322|Type 'Decimal | null' is not assignable to type 'number | null'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/app/api/whatsapp/send-document/route.ts|TS2551|Property 'product' does not exist on type '{ id: string; notes: string | null; productId: string; quantity: Decimal; productName: string; purchaseOrderId: string; unitCost: Decimal; totalCost: Decimal; receivedQty: Decimal; }'. Did you mean 'productId'?",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/components/app/main-app.tsx|TS2322|Type '{ storeId: string; userRole: UserRole; userId: string; }' is not assignable to type 'IntrinsicAttributes'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/components/confetti-overlay.tsx|TS7030|Not all code paths return a value.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/components/inventory/stock-take-panel.tsx|TS2322|Type 'SheetLineage' is not assignable to type 'SheetLineage & { kind: \"recount\"; sourceSheetId: string; }'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/components/layout/top-bar.tsx|TS2503|Cannot find namespace 'JSX'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/components/org/experts.tsx|TS7030|Not all code paths return a value.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/components/org/po-drill.tsx|TS2345|Argument of type 'string' is not assignable to parameter of type 'CadenceBand'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/components/org/restock-dialog.tsx|TS2345|Argument of type 'string' is not assignable to parameter of type 'CurrencyCode | undefined'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/components/pos/dashboard-stats.tsx|TS2339|Property 'recentTransactions' does not exist on type 'DashboardStats'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/components/pos/dashboard-stats.tsx|TS2339|Property 'topSellingCategories' does not exist on type 'DashboardStats'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/components/realtime/notification-badge.tsx|TS7030|Not all code paths return a value.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/hooks/use-offline-cart.ts|TS2322|Type 'CartSnapshot | undefined' is not assignable to type 'CartSnapshot | null'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/hooks/use-offline-cart.ts|TS2345|Argument of type '\"by-queuedAt\"' is not assignable to parameter of type 'never'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/hooks/use-offline-cart.ts|TS2345|Argument of type '\"transactions\"' is not assignable to parameter of type '\"carts\"'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/hooks/use-permissions.ts|TS2367|This comparison appears to be unintentional because the types 'UserRole' and '\"SALES_PERSON\"' have no overlap.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/lib/account-helper.ts|TS2345|Argument of type 'string | number | Decimal | DecimalJsLike' is not assignable to parameter of type 'Numeric'.",
+      "count": 4
+    },
+    {
+      "fingerprint": "src/lib/api-error.ts|TS2540|Cannot assign to 'detail' because it is a read-only property.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/lib/api-error.ts|TS2540|Cannot assign to 'method' because it is a read-only property.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/lib/api-error.ts|TS2540|Cannot assign to 'route' because it is a read-only property.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/lib/api-response.ts|TS2339|Property 'prismaCode' does not exist on type 'NormalisedError'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/lib/audit-trail.ts|TS2322|Type 'Record<string, unknown> | null' is not assignable to type 'NullableJsonNullValueInput | InputJsonValue | undefined'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/lib/audit-trail.ts|TS2353|Object literal may only specify known properties, and 'index' does not exist in type '{ eventId: string; expectedHash: string; actualHash: string; timestamp: string; action: string; resourceType: string; resourceId: string; }'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/lib/circuit-breaker-decorator.ts|TS2322|Type '{ onOpen?: ((metrics: CircuitBreakerMetrics) => void) | undefined; onClose?: ((metrics: CircuitBreakerMetrics) => void) | undefined; ... 6 more ...; halfOpenMaxCalls?: number | undefined; } | { ...; }' is not assignable to type 'CircuitBreakerOptions'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/lib/circuit-breaker-decorator.ts|TS2783|'state' is specified more than once, so this usage will be overwritten.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/lib/dead-letter-queue.ts|TS2353|Object literal may only specify known properties, and 'lastRetriedAt' does not exist in type '(Without<DeadLetterQueueUpdateInput, DeadLetterQueueUncheckedUpdateInput> & DeadLetterQueueUncheckedUpdateInput) | (Without<...> & DeadLetterQueueUpdateInput)'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/lib/email-service.ts|TS2353|Object literal may only specify known properties, and 'emailNotifications' does not exist in type 'UserWhereInput'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/lib/kra-helpers.ts|TS2362|The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.",
+      "count": 4
+    },
+    {
+      "fingerprint": "src/lib/loyalty-utils.ts|TS2322|Type 'string' is not assignable to type '\"REDEEMED\" | \"EXPIRED\" | \"EARNED\" | \"ADJUSTED\"'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/lib/product-affinities.ts|TS18047|'a' is possibly 'null'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/lib/product-affinities.ts|TS18047|'b' is possibly 'null'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/lib/product-affinities.ts|TS2322|Type '({ product: AffinityProduct; score: number; source: \"affinity\"; } | null)[]' is not assignable to type 'AffinitySuggestion[]'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/lib/product-affinities.ts|TS2677|A type predicate's type must be assignable to its parameter's type.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/lib/request-context.ts|TS2352|Conversion of type 'RequestContext' to type 'Record<string, unknown>' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/lib/retry-decorator.ts|TS2339|Property 'prismaCode' does not exist on type 'NormalisedError'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/lib/retry-decorator.ts|TS2554|Expected 1 arguments, but got 2.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/lib/retry.ts|TS2339|Property 'EXTERNAL_SERVICE' does not exist on type '{ readonly NETWORK: \"NETWORK_ERROR\"; readonly VALIDATION: \"VALIDATION_ERROR\"; readonly NOT_FOUND: \"NOT_FOUND\"; readonly UNAUTHORIZED: \"UNAUTHORIZED\"; readonly FORBIDDEN: \"FORBIDDEN\"; readonly CONFLICT: \"CONFLICT\"; readonly RATE_LIMITED: \"RATE_LIMITED\"; readonly SERVER: \"SERVER_ERROR\"; readonly UNKNOWN: \"UNKNOWN_ERRO...'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/lib/retry.ts|TS2339|Property 'prismaCode' does not exist on type 'NormalisedError'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/lib/retry.ts|TS2339|Property 'TIMEOUT' does not exist on type '{ readonly NETWORK: \"NETWORK_ERROR\"; readonly VALIDATION: \"VALIDATION_ERROR\"; readonly NOT_FOUND: \"NOT_FOUND\"; readonly UNAUTHORIZED: \"UNAUTHORIZED\"; readonly FORBIDDEN: \"FORBIDDEN\"; readonly CONFLICT: \"CONFLICT\"; readonly RATE_LIMITED: \"RATE_LIMITED\"; readonly SERVER: \"SERVER_ERROR\"; readonly UNKNOWN: \"UNKNOWN_ERRO...'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/lib/sequence.ts|TS7053|Element implicitly has an 'any' type because expression of type '0' can't be used to index type '{ n: number; }'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/lib/socket-client.ts|TS18047|'socket' is possibly 'null'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/lib/socket-client.ts|TS2339|Property 'id' does not exist on type 'Omit<RealtimeNotification, \"id\" | \"timestamp\">'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/lib/tab-preload.ts|TS2322|Type 'Promise<typeof import(\"/home/runner/work/mbumah-hardware-pos/mbumah-hardware-pos/src/app/(shell)/tabs/gift-cards-tab\")>' is not assignable to type 'Promise<{ default: ComponentType<unknown>; }>'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/tests/leave-corrected-routing.test.ts|TS2339|Property 'mock' does not exist on type '(params: SendEmailParams) => Promise<EmailResult>'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/tests/lib/compliance.test.ts|TS2322|Type 'null' is not assignable to type 'NullableJsonNullValueInput | InputJsonValue | undefined'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/tests/lib/compliance.test.ts|TS2353|Object literal may only specify known properties, and 'limit' does not exist in type '{ since?: Date | undefined; until?: Date | undefined; storeId?: string | undefined; format?: \"json\" | \"csv\" | undefined; }'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/tests/lib/compliance.test.ts|TS2578|Unused '@ts-expect-error' directive.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/tests/rate-table-keeper-v303.test.ts|TS2345|Argument of type '{ effectiveFrom: string; effectiveTo: null; }' is not assignable to parameter of type 'RateTableViewShape'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/tests/rate-table-keeper-v303.test.ts|TS2345|Argument of type '{ effectiveFrom: string; effectiveTo: string; }' is not assignable to parameter of type 'RateTableViewShape'.",
+      "count": 2
+    },
+    {
+      "fingerprint": "src/tests/receipt-trail-v2311.test.ts|TS2532|Object is possibly 'undefined'.",
+      "count": 1
+    },
+    {
+      "fingerprint": "src/tests/supplier-groups-v2420.test.ts|TS2304|Cannot find name 'SupplierGroup'.",
+      "count": 2
+    }
+  ]
+}

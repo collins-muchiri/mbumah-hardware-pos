@@ -17,6 +17,7 @@
     "prisma:validate": "prisma validate",
     "env:doctor": "node scripts/env-doctor.mjs",
     "typecheck": "tsc --noEmit --strict",
+    "typecheck:baseline": "node scripts/check-typecheck-baseline.mjs",
     "pretest": "node scripts/prepare-test-db.mjs",
     "test": "vitest run",
     "test:watch": "vitest",

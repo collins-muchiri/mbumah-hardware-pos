@@ -125,9 +125,11 @@ jobs:
         env:
           SKIP_ENV_VALIDATION: '1'
 
-  # Stage 4: Security & Schema Validation
-  security:
-    name: Security & Schema
+  # Blocking incremental TypeScript gate. The complete strict compiler job
+  # remains advisory while the committed legacy baseline (282 diagnostics at
+  # capture) is retired. Any new diagnostic not in the baseline fails CI.
+  typecheck-baseline:
+    name: TypeScript Regression Gate
     runs-on: ubuntu-latest
     needs: install
     steps:
@@ -140,20 +142,62 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Reject new strict TypeScript diagnostics
+        run: bun run typecheck:baseline
+        env:
+          SKIP_ENV_VALIDATION: '1'
+
+  # Stage 4: Security & Schema Validation
+  security:
+    name: Security & Schema
+    runs-on: ubuntu-latest
+    needs: install
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Scan full Git history for leaked secrets
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # The Gitleaks Action's PR mode checks the PR commit range. This second
+      # scan explicitly walks every fetched ref and the repository history.
+      - name: Scan all repository refs and historical commits
+        run: |
+          docker run --rm \
+            -v "${GITHUB_WORKSPACE}:/repo" \
+            ghcr.io/gitleaks/gitleaks:v8.24.3 \
+            git --redact --exit-code 1 \
+              --report-format sarif \
+              --report-path /repo/gitleaks-full-history.sarif \
+              --log-opts="--all" /repo
+
+      - name: Upload full-history Gitleaks report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitleaks-full-history-${{ github.sha }}
+          path: gitleaks-full-history.sarif
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Install dependencies
         # postinstall runs setup-prisma-provider.mjs + prisma generate, so the
         # local prisma/eslint/tsc binaries and generated client always exist.
         run: bun install --frozen-lockfile
 
-      - name: Audit dependencies for vulnerabilities
-        run: |
-          echo "Running Bun audit..."
-          # Bun doesn't have a native audit command yet, so we use npm audit
-          # as a cross-check. We only fail on high/critical vulnerabilities.
-          npx npm-audit --audit-level=high 2>/dev/null || {
-            echo "::warning::npm audit found vulnerabilities. Check the output above."
-            # Don't fail the build on audit warnings - just surface them.
-            # When all vulnerabilities are resolved, remove the `||` fallback.
-          }
+      - name: Audit locked dependencies (high and critical block)
+        run: bun audit --audit-level=high
 
       - name: Validate Prisma schema
         run: |
@@ -351,7 +395,7 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
-    needs: [lint, typecheck, security, test]
+    needs: [lint, typecheck, typecheck-baseline, security, test]
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || github.base_ref == 'main' || github.base_ref == 'develop'
     steps:
       - name: Checkout
@@ -495,15 +539,16 @@ jobs:
   ci-pass:
     name: CI Pass
     runs-on: ubuntu-latest
-    needs: [lint, typecheck, security, test]
+    needs: [lint, typecheck, typecheck-baseline, security, test]
     if: always()
     steps:
       - name: Check CI status
         run: |
           if [ "${{ needs.lint.result }}" != "success" ] || \
-             [ "${{ needs.typecheck.result }}" != "success" ] || \
+             [ "${{ needs['typecheck-baseline'].result }}" != "success" ] || \
+             [ "${{ needs.security.result }}" != "success" ] || \
              [ "${{ needs.test.result }}" != "success" ]; then
-            echo "CI failed: lint=${{ needs.lint.result }} typecheck=${{ needs.typecheck.result }} security=${{ needs.security.result }} test=${{ needs.test.result }}"
+            echo "CI failed: lint=${{ needs.lint.result }} typecheck-baseline=${{ needs['typecheck-baseline'].result }} advisory-typecheck=${{ needs.typecheck.result }} security=${{ needs.security.result }} test=${{ needs.test.result }}"
             exit 1
           fi
           echo "All CI checks passed ✅"
