@@ -144,8 +144,8 @@ async function darajaStkPush(params: {
 /**
  * Initiate an STK Push for an (already-created, PENDING) MpesaTransaction row.
  * Persists the CheckoutRequestID on the row (or creates a row when the caller
- * did not pre-create one). Never throws - failures degrade to 'simulated'
- * with a loud log so the caller's business transaction is unaffected.
+ * did not pre-create one). Explicit mock mode may simulate locally. Real
+ * sandbox/production errors propagate; they never degrade into a fake payment.
  */
 export async function initiateStkPush(req: StkPushRequest): Promise<StkPushResult> {
   const { phone, amount, storeId, transactionId } = req;
