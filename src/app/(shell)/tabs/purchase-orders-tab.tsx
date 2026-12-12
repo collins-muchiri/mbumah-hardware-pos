@@ -1265,7 +1265,10 @@ function ReceiveItemsDialog({
                 size="sm"
                 className="h-7 px-2 text-xs"
                 data-testid="receive-clear-all"
-                onClick={clearAllPens}
+                onClick={() => {
+                  clearReceiveIdempotencyKey();
+                  clearAllPens();
+                }}
               >
                 <Eraser className="mr-1 h-3.5 w-3.5" />
                 Clear all
