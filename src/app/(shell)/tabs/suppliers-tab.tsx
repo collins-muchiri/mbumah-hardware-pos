@@ -868,8 +868,10 @@ function ReceivePODialog({
 }) {
   const queryClient = useQueryClient();
   const [receivedQtys, setReceivedQtys] = useState<Record<string, string>>({});
+  const receiveIdempotencyKeyRef = useRef<string | null>(null);
 
   React.useEffect(() => {
+    receiveIdempotencyKeyRef.current = null;
     if (purchaseOrder?.items) {
       const initial: Record<string, string> = {};
       purchaseOrder.items.forEach((item) => {
@@ -881,15 +883,16 @@ function ReceivePODialog({
   }, [purchaseOrder, open]);
 
   const receiveMutation = useMutation({
-    mutationFn: () => {
+    mutationFn: (idempotencyKey: string) => {
       if (!purchaseOrder) throw new Error('No PO selected');
       const receivedItems = Object.entries(receivedQtys)
         .filter(([, qty]) => parseFloat(qty) > 0)
         .map(([itemId, qty]) => ({ itemId, receivedQty: parseFloat(qty) }));
       if (receivedItems.length === 0) throw new Error('No items to receive');
-      return purchaseOrdersApi.receiveItems(purchaseOrder.id, receivedItems);
+      return purchaseOrdersApi.receiveItems(purchaseOrder.id, receivedItems, idempotencyKey);
     },
     onSuccess: () => {
+      receiveIdempotencyKeyRef.current = null;
       queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
       queryClient.invalidateQueries({ queryKey: ['supplier-detail'] });
       queryClient.invalidateQueries({ queryKey: ['suppliers'] });
@@ -929,7 +932,10 @@ function ReceivePODialog({
                     min="0"
                     max={remaining}
                     value={receivedQtys[item.id] || '0'}
-                    onChange={(e) => setReceivedQtys({ ...receivedQtys, [item.id]: e.target.value })}
+                    onChange={(e) => {
+                      receiveIdempotencyKeyRef.current = null;
+                      setReceivedQtys({ ...receivedQtys, [item.id]: e.target.value });
+                    }}
                     className="h-9 text-sm"
                     disabled={remaining <= 0}
                   />
@@ -942,7 +948,11 @@ function ReceivePODialog({
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button
             type="button"
-            onClick={() => receiveMutation.mutate()}
+            onClick={() => {
+              const idempotencyKey = receiveIdempotencyKeyRef.current ?? crypto.randomUUID();
+              receiveIdempotencyKeyRef.current = idempotencyKey;
+              receiveMutation.mutate(idempotencyKey);
+            }}
             disabled={receiveMutation.isPending}
           >
             {receiveMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
