@@ -14,6 +14,7 @@ import { db } from '@/lib/db';
 import { systemLog } from '@/lib/logger';
 import { LogSeverity, LogComponent } from '@/lib/types';
 import { buildMpesaCallbackUrl } from '@/lib/mpesa-callback-security';
+import { assertDarajaCredentials, getDarajaBaseUrl, resolveMpesaEnvironment } from '@/lib/mpesa-environment';
 
 export interface StkPushRequest {
   phone: string;
@@ -60,11 +61,8 @@ function darajaTimestamp(d: Date): string {
 async function fetchDarajaToken(
   consumerKey: string,
   consumerSecret: string,
-  isProduction: boolean
+  baseUrl: string
 ): Promise<string> {
-  const baseUrl = isProduction
-    ? 'https://api.safaricom.co.ke'
-    : 'https://sandbox.safaricom.co.ke';
   const url = `${baseUrl}/oauth/v1/generate?grant_type=client_credentials`;
   const auth = Buffer.from(`${consumerKey}:${consumerSecret}`).toString('base64');
   const res = await fetch(url, { method: 'GET', headers: { Authorization: `Basic ${auth}` } });
@@ -78,7 +76,7 @@ async function fetchDarajaToken(
 
 /** Perform the actual Daraja STK Push. */
 async function darajaStkPush(params: {
-  isProduction: boolean;
+  baseUrl: string;
   shortcode: string;
   passkey: string;
   consumerKey: string;
@@ -94,12 +92,11 @@ async function darajaStkPush(params: {
   responseCode: string;
   responseDescription: string;
 }> {
-  const { isProduction, shortcode, passkey, consumerKey, consumerSecret, phone, amount, accountReference, transactionDesc, callbackUrl } = params;
-  const baseUrl = isProduction ? 'https://api.safaricom.co.ke' : 'https://sandbox.safaricom.co.ke';
+  const { baseUrl, shortcode, passkey, consumerKey, consumerSecret, phone, amount, accountReference, transactionDesc, callbackUrl } = params;
   const url = `${baseUrl}/mpesa/stkpush/v1/processrequest`;
   const timestamp = darajaTimestamp(new Date());
   const password = buildDarajaPassword(shortcode, passkey, timestamp);
-  const token = await fetchDarajaToken(consumerKey, consumerSecret, isProduction);
+  const token = await fetchDarajaToken(consumerKey, consumerSecret, baseUrl);
 
   const payload = {
     BusinessShortCode: shortcode,
@@ -162,7 +159,23 @@ export async function initiateStkPush(req: StkPushRequest): Promise<StkPushResul
     );
   }
 
-  // Locate the PENDING row pre-created by checkout (if any).
+  const environment = resolveMpesaEnvironment();
+  const consumerKey = process.env.MPESA_CONSUMER_KEY || '';
+  const consumerSecret = process.env.MPESA_CONSUMER_SECRET || '';
+  const shortcode = process.env.MPESA_SHORTCODE || '';
+  const passkey = process.env.MPESA_PASSKEY || '';
+
+  if (environment !== 'mock') {
+    assertDarajaCredentials(environment, {
+      MPESA_CONSUMER_KEY: Boolean(consumerKey),
+      MPESA_CONSUMER_SECRET: Boolean(consumerSecret),
+      MPESA_SHORTCODE: Boolean(shortcode),
+      MPESA_PASSKEY: Boolean(passkey),
+    });
+  }
+
+  // Locate the PENDING row pre-created by checkout (if any) after validating
+  // the environment. A real mode never falls back to simulated payment.
   let mpesaTransaction = null as Awaited<ReturnType<typeof db.mpesaTransaction.findFirst>> | null;
   if (storeId && transactionId) {
     mpesaTransaction = await db.mpesaTransaction.findFirst({
@@ -170,41 +183,30 @@ export async function initiateStkPush(req: StkPushRequest): Promise<StkPushResul
     });
   }
 
-  const consumerKey = process.env.MPESA_CONSUMER_KEY;
-  const consumerSecret = process.env.MPESA_CONSUMER_SECRET;
-  const shortcode = process.env.MPESA_SHORTCODE;
-  const passkey = process.env.MPESA_PASSKEY;
-  const isProduction = process.env.NODE_ENV === 'production';
-  const darajaConfigured = Boolean(consumerKey && consumerSecret && shortcode && passkey);
+  if (environment !== 'mock') {
+    const baseUrl = getDarajaBaseUrl(environment);
+    const callbackUrl = buildMpesaCallbackUrl(
+      process.env.MPESA_CALLBACK_URL || '',
+      process.env.MPESA_CALLBACK_TOKEN || '',
+    );
 
-  // A live gateway call must never proceed without a callback URL protected by
-  // a random per-environment bearer token. Keep this outside the catch below:
-  // missing callback security is a configuration error, not a reason to fall
-  // back to a simulated payment.
-  const explicitMockMode =
-    process.env.MPESA_ENVIRONMENT === 'mock' || process.env.APP_MODE === 'local-offline';
-  if (process.env.NODE_ENV === 'production' && !darajaConfigured && !explicitMockMode) {
-    throw new Error('Production M-Pesa credentials are incomplete; refusing simulated payment fallback.');
-  }
-  const callbackUrl = darajaConfigured
-    ? buildMpesaCallbackUrl(process.env.MPESA_CALLBACK_URL || '', process.env.MPESA_CALLBACK_TOKEN || '')
-    : '';
-
-  // REAL DARAJA PATH
-  if (darajaConfigured) {
     try {
       const result = await darajaStkPush({
-        isProduction,
-        shortcode: shortcode!,
-        passkey: passkey!,
-        consumerKey: consumerKey!,
-        consumerSecret: consumerSecret!,
+        baseUrl,
+        shortcode,
+        passkey,
+        consumerKey,
+        consumerSecret,
         phone: formattedPhone,
         amount,
         accountReference,
         transactionDesc,
         callbackUrl,
       });
+
+      if (!result.checkoutRequestId || !result.merchantRequestId) {
+        throw new Error('Daraja accepted the STK request without returning transaction identifiers.');
+      }
 
       if (mpesaTransaction) {
         await db.mpesaTransaction.update({
@@ -237,7 +239,7 @@ export async function initiateStkPush(req: StkPushRequest): Promise<StkPushResul
         severity: LogSeverity.INFO,
         message: `Daraja STK Push initiated for ${formattedPhone}, KES ${amount} (CheckoutRequestID: ${result.checkoutRequestId})`,
         storeId: storeId || undefined,
-        metadata: { phoneNumber: formattedPhone, amount, checkoutRequestId: result.checkoutRequestId, transactionId, isProduction },
+        metadata: { phoneNumber: formattedPhone, amount, checkoutRequestId: result.checkoutRequestId, transactionId, environment },
       }).catch(() => {});
 
       return {
@@ -253,11 +255,13 @@ export async function initiateStkPush(req: StkPushRequest): Promise<StkPushResul
         action: 'MPESA_STK_PUSH_DARAJA_ERROR',
         component: LogComponent.PAYMENT,
         severity: LogSeverity.ERROR,
-        message: `Daraja STK Push failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        message: `Daraja STK Push failed in ${environment} mode: ${error instanceof Error ? error.message : 'Unknown error'}`,
         storeId: storeId || undefined,
-        metadata: { phoneNumber: formattedPhone, amount, error: error instanceof Error ? error.message : 'Unknown error' },
+        metadata: { phoneNumber: formattedPhone, amount, transactionId, environment },
       }).catch(() => {});
-      // Fall through to mock path so the cashier is not blocked.
+      // A network error can occur after Daraja has accepted the prompt. Never
+      // issue a simulated push or mark this sale failed automatically.
+      throw error;
     }
   }
 
