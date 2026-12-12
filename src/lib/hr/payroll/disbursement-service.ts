@@ -19,7 +19,7 @@
 // route handlers.
 
 import { db, withImmutabilityBypass } from '@/lib/db';
-import { initiatePayrollB2C, queryPayrollB2CStatus } from '@/lib/mpesa-b2c';
+import { isB2CConfigured, initiatePayrollB2C, queryPayrollB2CStatus } from '@/lib/mpesa-b2c';
 import { assertDarajaCredentials, resolveMpesaEnvironment } from '@/lib/mpesa-environment';
 import { hrAudit, HrEntityType } from '../audit';
 import { PayrollLifecycleError, type RunActorContext } from './run-service';
