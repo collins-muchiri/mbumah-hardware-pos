@@ -13,6 +13,7 @@
 import { db } from '@/lib/db';
 import { systemLog } from '@/lib/logger';
 import { LogSeverity, LogComponent } from '@/lib/types';
+import { assertDarajaCredentials, buildDarajaCallbackUrl, getDarajaBaseUrl, resolveMpesaEnvironment } from '@/lib/mpesa-config';
 
 export interface StkPushRequest {
   phone: string;
@@ -61,9 +62,7 @@ async function fetchDarajaToken(
   consumerSecret: string,
   isProduction: boolean
 ): Promise<string> {
-  const baseUrl = isProduction
-    ? 'https://api.safaricom.co.ke'
-    : 'https://sandbox.safaricom.co.ke';
+  const baseUrl = getDarajaBaseUrl(isProduction ? 'production' : 'sandbox');
   const url = `${baseUrl}/oauth/v1/generate?grant_type=client_credentials`;
   const auth = Buffer.from(`${consumerKey}:${consumerSecret}`).toString('base64');
   const res = await fetch(url, { method: 'GET', headers: { Authorization: `Basic ${auth}` } });
@@ -93,7 +92,7 @@ async function darajaStkPush(params: {
   responseDescription: string;
 }> {
   const { isProduction, shortcode, passkey, consumerKey, consumerSecret, phone, amount, accountReference, transactionDesc } = params;
-  const baseUrl = isProduction ? 'https://api.safaricom.co.ke' : 'https://sandbox.safaricom.co.ke';
+  const baseUrl = getDarajaBaseUrl(isProduction ? 'production' : 'sandbox');
   const url = `${baseUrl}/mpesa/stkpush/v1/processrequest`;
   const timestamp = darajaTimestamp(new Date());
   const password = buildDarajaPassword(shortcode, passkey, timestamp);
@@ -108,7 +107,7 @@ async function darajaStkPush(params: {
     PartyA: phone,
     PartyB: shortcode,
     PhoneNumber: phone,
-    CallBackURL: `${process.env.MPESA_CALLBACK_URL || 'https://example.com/api/payments/mpesa/callback'}`,
+    CallBackURL: buildDarajaCallbackUrl(process.env.MPESA_CALLBACK_URL, process.env.MPESA_CALLBACK_TOKEN),
     AccountReference: accountReference.slice(0, 12),
     TransactionDesc: transactionDesc.slice(0, 13),
   };
@@ -164,7 +163,7 @@ export async function initiateStkPush(req: StkPushRequest): Promise<StkPushResul
   let mpesaTransaction = null as Awaited<ReturnType<typeof db.mpesaTransaction.findFirst>> | null;
   if (storeId && transactionId) {
     mpesaTransaction = await db.mpesaTransaction.findFirst({
-      where: { storeId, transactionId, status: 'PENDING' },
+      where: { storeId, transactionId, status: { in: ['PENDING', 'PROCESSING'] }, callbackReceived: false },
     });
   }
 
@@ -172,11 +171,16 @@ export async function initiateStkPush(req: StkPushRequest): Promise<StkPushResul
   const consumerSecret = process.env.MPESA_CONSUMER_SECRET;
   const shortcode = process.env.MPESA_SHORTCODE;
   const passkey = process.env.MPESA_PASSKEY;
-  const isProduction = process.env.NODE_ENV === 'production';
-  const darajaConfigured = Boolean(consumerKey && consumerSecret && shortcode && passkey);
+  const environment = resolveMpesaEnvironment(process.env.MPESA_ENVIRONMENT, process.env.NODE_ENV);
+  const isProduction = environment === 'production';
+
+  // Real modes must be fully configured and must never silently become mock.
+  if (environment !== 'mock') {
+    assertDarajaCredentials(environment, { consumerKey, consumerSecret, shortcode, passkey });
+  }
 
   // REAL DARAJA PATH
-  if (darajaConfigured) {
+  if (environment !== 'mock') {
     try {
       const result = await darajaStkPush({
         isProduction,
@@ -191,8 +195,12 @@ export async function initiateStkPush(req: StkPushRequest): Promise<StkPushResul
       });
 
       if (mpesaTransaction) {
-        await db.mpesaTransaction.update({
-          where: { id: mpesaTransaction.id },
+        await db.mpesaTransaction.updateMany({
+          where: {
+            id: mpesaTransaction.id,
+            status: { in: ['PENDING', 'PROCESSING'] },
+            callbackReceived: false,
+          },
           data: {
             checkoutRequestId: result.checkoutRequestId,
             merchantRequestId: result.merchantRequestId,
@@ -241,11 +249,12 @@ export async function initiateStkPush(req: StkPushRequest): Promise<StkPushResul
         storeId: storeId || undefined,
         metadata: { phoneNumber: formattedPhone, amount, error: error instanceof Error ? error.message : 'Unknown error' },
       }).catch(() => {});
-      // Fall through to mock path so the cashier is not blocked.
+      // Never convert a real sandbox/production failure into a fake payment.
+      throw error;
     }
   }
 
-  // SIMULATED PATH (mock / no credentials)
+  // SIMULATED PATH (explicit mock mode only)
   try {
     const mockResponse = await fetch('http://localhost:3001/api/mpesa/stkpush', {
       method: 'POST',
@@ -257,8 +266,12 @@ export async function initiateStkPush(req: StkPushRequest): Promise<StkPushResul
     const merchantRequestId = mockData.merchantRequestId || mockData.MerchantRequestID || '';
 
     if (mpesaTransaction) {
-      await db.mpesaTransaction.update({
-        where: { id: mpesaTransaction.id },
+      await db.mpesaTransaction.updateMany({
+        where: {
+          id: mpesaTransaction.id,
+          status: { in: ['PENDING', 'PROCESSING'] },
+          callbackReceived: false,
+        },
         data: { checkoutRequestId, merchantRequestId, status: 'PROCESSING' },
       });
     } else {
@@ -297,8 +310,12 @@ export async function initiateStkPush(req: StkPushRequest): Promise<StkPushResul
     const simulatedMerchantId = `sim_mk_${Date.now()}`;
 
     if (mpesaTransaction) {
-      await db.mpesaTransaction.update({
-        where: { id: mpesaTransaction.id },
+      await db.mpesaTransaction.updateMany({
+        where: {
+          id: mpesaTransaction.id,
+          status: { in: ['PENDING', 'PROCESSING'] },
+          callbackReceived: false,
+        },
         data: { checkoutRequestId: simulatedCheckoutId, merchantRequestId: simulatedMerchantId, status: 'PROCESSING' },
       });
     } else {
