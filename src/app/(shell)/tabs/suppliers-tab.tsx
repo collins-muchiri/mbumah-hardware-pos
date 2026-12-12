@@ -869,9 +869,32 @@ function ReceivePODialog({
   const queryClient = useQueryClient();
   const [receivedQtys, setReceivedQtys] = useState<Record<string, string>>({});
   const receiveIdempotencyKeyRef = useRef<string | null>(null);
+  const receiveIdempotencyStorageKey = purchaseOrder
+    ? `mbt:grn-idempotency:${purchaseOrder.id}`
+    : null;
+  const clearReceiveIdempotencyKey = () => {
+    receiveIdempotencyKeyRef.current = null;
+    if (receiveIdempotencyStorageKey && typeof window !== 'undefined') {
+      window.sessionStorage.removeItem(receiveIdempotencyStorageKey);
+    }
+  };
+  const getReceiveIdempotencyKey = () => {
+    if (receiveIdempotencyKeyRef.current) return receiveIdempotencyKeyRef.current;
+    const stored = receiveIdempotencyStorageKey && typeof window !== 'undefined'
+      ? window.sessionStorage.getItem(receiveIdempotencyStorageKey)
+      : null;
+    const key = stored || crypto.randomUUID();
+    receiveIdempotencyKeyRef.current = key;
+    if (receiveIdempotencyStorageKey && typeof window !== 'undefined') {
+      window.sessionStorage.setItem(receiveIdempotencyStorageKey, key);
+    }
+    return key;
+  };
 
   React.useEffect(() => {
-    receiveIdempotencyKeyRef.current = null;
+    receiveIdempotencyKeyRef.current = receiveIdempotencyStorageKey && typeof window !== 'undefined'
+      ? window.sessionStorage.getItem(receiveIdempotencyStorageKey)
+      : null;
     if (purchaseOrder?.items) {
       const initial: Record<string, string> = {};
       purchaseOrder.items.forEach((item) => {
@@ -892,7 +915,7 @@ function ReceivePODialog({
       return purchaseOrdersApi.receiveItems(purchaseOrder.id, receivedItems, idempotencyKey);
     },
     onSuccess: () => {
-      receiveIdempotencyKeyRef.current = null;
+      clearReceiveIdempotencyKey();
       queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
       queryClient.invalidateQueries({ queryKey: ['supplier-detail'] });
       queryClient.invalidateQueries({ queryKey: ['suppliers'] });
@@ -933,7 +956,7 @@ function ReceivePODialog({
                     max={remaining}
                     value={receivedQtys[item.id] || '0'}
                     onChange={(e) => {
-                      receiveIdempotencyKeyRef.current = null;
+                      clearReceiveIdempotencyKey();
                       setReceivedQtys({ ...receivedQtys, [item.id]: e.target.value });
                     }}
                     className="h-9 text-sm"
@@ -949,8 +972,7 @@ function ReceivePODialog({
           <Button
             type="button"
             onClick={() => {
-              const idempotencyKey = receiveIdempotencyKeyRef.current ?? crypto.randomUUID();
-              receiveIdempotencyKeyRef.current = idempotencyKey;
+              const idempotencyKey = getReceiveIdempotencyKey();
               receiveMutation.mutate(idempotencyKey);
             }}
             disabled={receiveMutation.isPending}
