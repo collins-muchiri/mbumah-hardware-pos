@@ -95,7 +95,10 @@ async function getCashDrawerHandler(...args: unknown[]): Promise<Response> {
   const currentDrawerBalance = round2(toDec(balanceAgg._sum.amount ?? 0));
 
   const summaryData = await db.cashDrawerLog.findMany({
-    where: { ...where, NOT: { notes: { startsWith: 'M-Pesa payment received' } } },
+    where: {
+      ...where,
+      AND: [{ OR: [{ notes: null }, { NOT: { notes: { startsWith: 'M-Pesa payment received' } } }] }],
+    },
     select: { action: true, amount: true },
   });
 

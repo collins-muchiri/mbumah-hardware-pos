@@ -72,7 +72,7 @@ async function computeShiftCashBreakdown(
       action: { in: ['SALE', 'CASH_IN', 'CASH_OUT', 'REFUND'] },
       // Preserve old records without counting the historic M-Pesa-as-cash
       // defect in physical till reconciliation. The ledger itself is untouched.
-      NOT: { notes: { startsWith: 'M-Pesa payment received' } },
+      AND: [{ OR: [{ notes: null }, { NOT: { notes: { startsWith: 'M-Pesa payment received' } } }] }],
     },
     _sum: { amount: true },
   });

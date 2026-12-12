@@ -35,6 +35,13 @@ export async function findActiveCashierShiftId(
 export function physicalCashDrawerWhere(storeId: string) {
   return {
     storeId,
-    NOT: { notes: { startsWith: 'M-Pesa payment received' } },
+    AND: [
+      {
+        OR: [
+          { notes: null },
+          { NOT: { notes: { startsWith: 'M-Pesa payment received' } } },
+        ],
+      },
+    ],
   };
 }

@@ -105,7 +105,7 @@ async function xreadShiftHandler(...args: unknown[]): Promise<Response> {
         { shiftId: null, userId: shift.userId },
       ],
       action: { in: ['SALE', 'CASH_IN', 'CASH_OUT', 'REFUND'] },
-      NOT: { notes: { startsWith: 'M-Pesa payment received' } },
+      AND: [{ OR: [{ notes: null }, { NOT: { notes: { startsWith: 'M-Pesa payment received' } } }] }],
     },
     _sum: { amount: true },
   });
