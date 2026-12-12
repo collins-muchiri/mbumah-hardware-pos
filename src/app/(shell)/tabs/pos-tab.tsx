@@ -889,9 +889,9 @@ export default function POSTab() {
       attempts += 1;
       try {
         const anyPayments = paymentsApi as unknown as {
-          checkStkStatus?: (id: string) => Promise<{ data?: { status?: string; resultCode?: string; resultDesc?: string; mpesaReceiptNumber?: string } }>;
+          checkStkStatus?: (id: string) => Promise<{ data?: { status?: string; resultCode?: string; resultDesc?: string; mpesaReceiptNumber?: string; providerStatus?: string; providerResultDesc?: string } }>;
         };
-        let result: { status?: string; resultCode?: string; resultDesc?: string; mpesaReceiptNumber?: string } | undefined;
+        let result: { status?: string; resultCode?: string; resultDesc?: string; mpesaReceiptNumber?: string; providerStatus?: string; providerResultDesc?: string } | undefined;
         if (typeof anyPayments.checkStkStatus === 'function') {
           const r = await anyPayments.checkStkStatus(checkoutRequestId);
           result = r?.data;
@@ -902,18 +902,31 @@ export default function POSTab() {
         }
         if (!result) return;
         const status = (result.status || '').toString().toUpperCase();
-        const code = (result.resultCode || '').toString();
-        if (status === 'COMPLETED' || status === 'SUCCESS' || code === '0') {
+        const providerStatus = (result.providerStatus || '').toString().toUpperCase();
+        if (status === 'COMPLETED' || status === 'SUCCESS') {
           clearStkPolling();
           setStkPolling(false);
           setMpesaStatus('success');
-          setStkResultDesc(result.resultDesc || 'Payment confirmed.');
+          setStkResultDesc(result.resultDesc || 'Payment confirmed and settlement recorded.');
           toast.success('M-Pesa payment confirmed');
-        } else if (status === 'FAILED' || status === 'CANCELLED' || (code && code !== '0')) {
+        } else if (status === 'FAILED' || status === 'CANCELLED') {
           clearStkPolling();
           setStkPolling(false);
           setMpesaStatus('failed');
-          setStkResultDesc(result.resultDesc || 'Payment failed or cancelled.');
+          setStkResultDesc(result.resultDesc || 'Payment failure and compensation recorded.');
+        } else if (providerStatus === 'COMPLETED') {
+          // Provider confirmation is not local settlement. Keep the cashier
+          // in a pending state until the receipt callback posts the sale,
+          // payment and journal atomically.
+          setStkResultDesc(
+            result.providerResultDesc ||
+              'Safaricom reports success. Awaiting callback settlement; do not retry this payment.',
+          );
+        } else if (providerStatus === 'FAILED' || providerStatus === 'CANCELLED') {
+          setStkResultDesc(
+            result.providerResultDesc ||
+              'Safaricom reports a failed or cancelled request. Awaiting callback compensation and reconciliation.',
+          );
         }
       } catch (err) {
         // Network blip - keep polling unless too many attempts
@@ -922,8 +935,12 @@ export default function POSTab() {
       if (attempts >= 60) { // ~5 min @ 5s interval
         clearStkPolling();
         setStkPolling(false);
-        setMpesaStatus('failed');
-        setStkResultDesc('Timed out waiting for M-Pesa confirmation.');
+        // A UI polling timeout does not prove that the provider failed. Keep
+        // the sale visibly pending for reconciliation; never invite a retry.
+        setMpesaStatus('processing');
+        setStkResultDesc(
+          'No final settlement callback was received. Payment remains pending; do not retry until the transaction is reconciled.',
+        );
       }
     }, 5000);
   }, []);

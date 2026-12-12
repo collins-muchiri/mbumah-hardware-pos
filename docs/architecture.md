@@ -112,7 +112,7 @@ These modules exist because hardware shops follow trade patterns that general re
 Hardware shops in peri-urban Kenya (Juja, Thika, Ruiru, Nakuru) regularly lose connectivity, so the POS is built to keep selling through interruptions:
 
 - **Persisted cart and form state**: in-progress sales survive reloads and logout (cart snapshots in IndexedDB per store). On reload the cashier can resume or void the sale instead of re-entering it.
-- **Queued M-Pesa STK requests**: STK requests are queued and the Daraja query API is polled on a backoff schedule. When the network returns, the queued request is confirmed and the sale is posted automatically.
+- **M-Pesa STK status monitoring**: the client may query Daraja for a provisional provider outcome, but only the verified callback posts or compensates the local sale, payment, inventory and journal records. A stale request without a callback is flagged for reconciliation; the application does not infer settlement or failure from a polling timeout.
 - **Optimistic UI with rollback**: sales, debt payments, and rental checkouts render instantly and roll back only if the server rejects them.
 - **30-minute idle timeout with auto-lock**: protects the till when a cashier steps away to load a customer's truck.
 - **Idempotent monetary writes**: every monetary write accepts a client-supplied idempotency key, so a retried request after a network blip never double-posts.

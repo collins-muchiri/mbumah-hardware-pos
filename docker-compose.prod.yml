@@ -79,7 +79,7 @@ services:
       MPESA_CONSUMER_SECRET: ${MPESA_CONSUMER_SECRET:-}
       MPESA_PASSKEY: ${MPESA_PASSKEY:-}
       MPESA_SHORTCODE: ${MPESA_SHORTCODE:-174379}
-      MPESA_ENVIRONMENT: ${MPESA_ENVIRONMENT:-sandbox}
+      MPESA_ENVIRONMENT: ${MPESA_ENVIRONMENT:?Set MPESA_ENVIRONMENT to mock, sandbox, or production}
       MPESA_CALLBACK_URL: ${MPESA_CALLBACK_URL:-}
 
       # ── Notifications (Optional) ──────────────────────────────────────────

@@ -109,7 +109,8 @@ describe('v2.348.0 — the field-level casts census, the three doors', () => {
     const src = read(CALLBACK);
     expect(src.includes("typeof metadata.MpesaReceiptNumber === 'string' ? metadata.MpesaReceiptNumber : ''")).toBe(true);
     expect(src.includes("typeof metadata.TransactionDate === 'string' ? metadata.TransactionDate : ''")).toBe(true);
-    expect(src.includes("typeof metadata.PhoneNumber === 'string' ? metadata.PhoneNumber : ''")).toBe(true);
+    expect(src.includes("typeof metadata.PhoneNumber === 'string' || typeof metadata.PhoneNumber === 'number'")).toBe(true);
+    expect(src.includes('String(metadata.PhoneNumber)')).toBe(true);
     expect(src.includes("typeof metadata.Amount === 'number' && Number.isFinite(metadata.Amount)")).toBe(true);
     expect(fieldLevelCastTokens(src)).toEqual([]);
   });

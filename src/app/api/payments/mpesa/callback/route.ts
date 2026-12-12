@@ -1,11 +1,10 @@
 // POST /api/payments/mpesa/callback - Safaricom Daraja STK Push result webhook.
 //
 // AUDIT REMEDIATION - FINANCIAL_MODULE_AUDIT_REPORT.md:
-//   • F6-1 (P0): this endpoint was publicly forgeable - no credential check,
-//     no IP allowlist, and it accepted a flat "mock" body shape. Now validates
-//     HTTP Basic credentials (MPESA_CALLBACK_USERNAME / MPESA_CALLBACK_PASSWORD)
-//     and an optional IP allowlist (MPESA_CALLBACK_IPS), and rejects the mock
-//     shape outside development. Every rejection is written to SecurityEvent.
+//   • F6-1 (P0): real Daraja callbacks require a random URL token (MPESA_CALLBACK_TOKEN)
+//     checked in constant time. Client-supplied forwarding headers are not treated
+//     as authentication, and success callbacks must match the stored amount, phone,
+//     merchant request ID and a valid receipt before settlement.
 //   • F6-3 (P0): the confirmation used to throw on every success
 //     (`CashDrawerLog.userId = 'system'` violated the FK) because the
 //     MpesaTransaction had already been flipped COMPLETED *outside* the tx.
@@ -30,10 +29,12 @@
 // requireAuth - do not "fix" that.
 
 import { type NextRequest } from 'next/server';
-import nodeCrypto from 'crypto';
 import { db, withImmutabilityBypass } from '@/lib/db';
 import { systemLog, withErrorBoundary } from '@/lib/logger';
 import { LogSeverity, LogComponent, PaymentStatus } from '@/lib/types';
+import { isMpesaTerminalStatus, mpesaCallbackClaimWhere } from '@/lib/mpesa-state';
+import { validateSuccessfulMpesaCallback, verifyMpesaCallbackToken } from '@/lib/mpesa-callback-security';
+import { resolveMpesaEnvironment } from '@/lib/mpesa-environment';
 import { isRateLimited } from '@/lib/rate-limit';
 import { getClientIp } from '@/lib/security';
 import { readJsonBody, bodyDoorRejected } from '@/lib/request-body';
@@ -108,48 +109,51 @@ async function logSecurityEvent(opts: {
  */
 async function authorizeCallback(request: NextRequest): Promise<Response | null> {
   const url = new URL(request.url);
-  const user = process.env.MPESA_CALLBACK_USERNAME;
-  const pass = process.env.MPESA_CALLBACK_PASSWORD;
-
-  // 1. Shared-credential check (Daraja supports basic-auth URLs - register the
-  //    callback as https://user:pass@host/api/... or set the header upstream).
-  if (user && pass) {
-    const header = request.headers.get('authorization') || '';
-    const expected = 'Basic ' + Buffer.from(`${user}:${pass}`).toString('base64');
-    // Constant-time-ish comparison: length check + XOR compare.
-    const a = Buffer.from(header);
-    const b = Buffer.from(expected);
-    const equal = a.length === b.length && nodeCrypto.timingSafeEqual(a, b);
-    if (!equal) {
-      await logSecurityEvent({
-        eventType: 'UNAUTHORIZED_ACCESS',
-        severity: 'ERROR',
-        request,
-        details: { reason: 'bad_credentials', path: url.pathname },
-      });
-      return Response.json({ success: false, error: 'Unauthorized.' }, { status: 401 });
-    }
+  let environment: ReturnType<typeof resolveMpesaEnvironment>;
+  try {
+    environment = resolveMpesaEnvironment();
+  } catch (error) {
+    await logSecurityEvent({
+      eventType: 'UNAUTHORIZED_ACCESS',
+      severity: 'CRITICAL',
+      request,
+      details: { reason: 'mpesa_environment_not_configured' },
+    });
+    return Response.json(
+      { success: false, error: error instanceof Error ? error.message : 'M-Pesa environment is invalid.' },
+      { status: 503 },
+    );
   }
 
-  // 2. Optional IP allowlist (Safaricom published ranges / corporate egress).
-  const allowList = (process.env.MPESA_CALLBACK_IPS || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (allowList.length > 0) {
-    const ip =
-      request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-      request.headers.get('x-real-ip') ||
-      '';
-    if (!ip || !allowList.includes(ip)) {
-      await logSecurityEvent({
-        eventType: 'UNAUTHORIZED_ACCESS',
-        severity: 'ERROR',
-        request,
-        details: { reason: 'ip_not_allowed', ip: ip || 'unknown' },
-      });
-      return Response.json({ success: false, error: 'Forbidden.' }, { status: 403 });
-    }
+  const verdict = verifyMpesaCallbackToken(
+    process.env.MPESA_CALLBACK_TOKEN,
+    url.searchParams.get('callbackToken'),
+    environment !== 'mock',
+  );
+
+  if (verdict === 'not-configured') return null;
+
+  if (verdict === 'misconfigured') {
+    await logSecurityEvent({
+      eventType: 'UNAUTHORIZED_ACCESS',
+      severity: 'CRITICAL',
+      request,
+      details: { reason: 'callback_token_missing_or_too_short', path: url.pathname },
+    });
+    return Response.json(
+      { success: false, error: 'M-Pesa callback authentication is not configured.' },
+      { status: 503 },
+    );
+  }
+
+  if (verdict === 'invalid') {
+    await logSecurityEvent({
+      eventType: 'UNAUTHORIZED_ACCESS',
+      severity: 'ERROR',
+      request,
+      details: { reason: 'invalid_callback_token', path: url.pathname },
+    });
+    return Response.json({ success: false, error: 'Unauthorized.' }, { status: 401 });
   }
 
   return null;
@@ -181,7 +185,10 @@ function extractCallbackData(body: MpesaCallbackBody) {
       mpesaReceiptNumber:
         typeof metadata.MpesaReceiptNumber === 'string' ? metadata.MpesaReceiptNumber : '',
       transactionDate: typeof metadata.TransactionDate === 'string' ? metadata.TransactionDate : '',
-      phoneNumber: typeof metadata.PhoneNumber === 'string' ? metadata.PhoneNumber : '',
+      phoneNumber:
+        typeof metadata.PhoneNumber === 'string' || typeof metadata.PhoneNumber === 'number'
+          ? String(metadata.PhoneNumber)
+          : '',
       amount:
         typeof metadata.Amount === 'number' && Number.isFinite(metadata.Amount)
           ? metadata.Amount
@@ -229,7 +236,7 @@ async function mpesaCallbackHandler(...args: unknown[]): Promise<Response> {
     );
   }
 
-  // F6-1 - credential / IP gate before anything else.
+  // F6-1 - callback-token gate before body parsing or database access.
   const rejection = await authorizeCallback(request);
   if (rejection) return rejection;
 
@@ -255,6 +262,26 @@ async function mpesaCallbackHandler(...args: unknown[]): Promise<Response> {
     return Response.json(
       { success: false, error: 'Unsupported callback format.' },
       { status: 400 }
+    );
+  }
+
+  if (
+    !data.checkoutRequestId ||
+    data.checkoutRequestId.length > 128 ||
+    !/^\d+$/.test(data.resultCode)
+  ) {
+    await logSecurityEvent({
+      eventType: 'INVALID_INPUT',
+      severity: 'ERROR',
+      request,
+      details: {
+        reason: 'malformed_callback_envelope',
+        checkoutRequestIdPresent: Boolean(data.checkoutRequestId),
+      },
+    });
+    return Response.json(
+      { success: false, error: 'Malformed M-Pesa callback payload.' },
+      { status: 400 },
     );
   }
 
@@ -291,7 +318,7 @@ async function mpesaCallbackHandler(...args: unknown[]): Promise<Response> {
   // Idempotency gate (F6-3/F6-4)
   // A terminal transaction must never be re-processed - Daraja retries
   // aggressively and double delivery used to double-count the cash drawer.
-  if (mpesaTx.callbackReceived || mpesaTx.status === 'COMPLETED' || mpesaTx.status === 'FAILED') {
+  if (mpesaTx.callbackReceived || isMpesaTerminalStatus(mpesaTx.status)) {
     await systemLog({
       action: 'MPESA_CALLBACK_DUPLICATE',
       component: LogComponent.PAYMENT,
@@ -303,29 +330,64 @@ async function mpesaCallbackHandler(...args: unknown[]): Promise<Response> {
     return Response.json({ success: true, message: 'Callback already processed.' });
   }
 
-  // Amount verification (F6-4)
-  // Partial/over settlement is not accepted silently - route to reconciliation.
-  if (isSuccess && data.amount > 0) {
-    const expected = Number(mpesaTx.amount);
-    if (Math.abs(data.amount - expected) > 0.01) {
-      await db.mpesaTransaction.update({
-        where: { id: mpesaTx.id },
+  // A success result is never settled unless every amount/identity field
+  // needed for a safe reconciliation matches the persisted STK request.
+  if (isSuccess) {
+    const validation = validateSuccessfulMpesaCallback(
+      {
+        amount: mpesaTx.amount,
+        phoneNumber: mpesaTx.phoneNumber,
+        merchantRequestId: mpesaTx.merchantRequestId,
+      },
+      {
+        amount: data.amount,
+        mpesaReceiptNumber: data.mpesaReceiptNumber,
+        phoneNumber: data.phoneNumber,
+        merchantRequestId: data.merchantRequestId,
+      },
+    );
+
+    if (!validation.valid) {
+      const reason = validation.reason;
+      await db.mpesaTransaction.updateMany({
+        where: {
+          id: mpesaTx.id,
+          status: { in: ['PENDING', 'PROCESSING'] },
+          callbackReceived: false,
+        },
         data: {
-          status: 'PROCESSING', // reconciliation queue - NOT settled
+          status: 'PROCESSING',
           resultCode: data.resultCode,
-          resultDesc: `AMOUNT_MISMATCH: expected ${expected}, got ${data.amount}`,
-          callbackReceived: true,
+          resultDesc: `CALLBACK_VALIDATION_REQUIRES_RECONCILIATION:${reason}`,
+          callbackReceived: false,
+        },
+      });
+      await logSecurityEvent({
+        eventType: 'SUSPICIOUS_ACTIVITY',
+        severity: 'ERROR',
+        request,
+        details: {
+          reason: 'mpesa_callback_validation_failed',
+          validationReason: reason,
+          checkoutRequestId: data.checkoutRequestId,
         },
       });
       await systemLog({
-        action: 'MPESA_CALLBACK_AMOUNT_MISMATCH',
+        action: 'MPESA_CALLBACK_VALIDATION_FAILED',
         component: LogComponent.PAYMENT,
         severity: LogSeverity.ERROR,
-        message: `M-Pesa amount mismatch for ${data.checkoutRequestId}: expected KES ${expected}, callback KES ${data.amount}. Routed to reconciliation.`,
+        message: `M-Pesa success callback did not match the stored payment request (${reason}); routed to reconciliation.`,
         storeId: mpesaTx.storeId,
-        metadata: { expected, received: data.amount, transactionId: mpesaTx.transactionId },
+        metadata: {
+          checkoutRequestId: data.checkoutRequestId,
+          transactionId: mpesaTx.transactionId,
+          validationReason: reason,
+        },
       });
-      return Response.json({ success: true, message: 'Amount mismatch - queued for reconciliation.' });
+      return Response.json({
+        success: true,
+        message: 'Callback validation failed - payment requires reconciliation.',
+      });
     }
   }
 
@@ -334,10 +396,10 @@ async function mpesaCallbackHandler(...args: unknown[]): Promise<Response> {
     let settled = true;
     try {
       await db.$transaction(async (tx) => {
-        // 1. Atomic claim: PENDING + no-callback-yet → PROCESSING. If count is 0
+        // 1. Atomic claim: PENDING/PROCESSING + no-callback-yet → PROCESSING. If count is 0
         //    a concurrent delivery won the race; do nothing further.
         const claimed = await tx.mpesaTransaction.updateMany({
-          where: { id: mpesaTx.id, status: 'PENDING', callbackReceived: false },
+          where: mpesaCallbackClaimWhere(mpesaTx.id),
           data: {
             status: 'PROCESSING',
             callbackReceived: true,
@@ -472,7 +534,7 @@ async function mpesaCallbackHandler(...args: unknown[]): Promise<Response> {
   try {
     await db.$transaction(async (tx) => {
       const claimed = await tx.mpesaTransaction.updateMany({
-        where: { id: mpesaTx.id, status: 'PENDING', callbackReceived: false },
+        where: mpesaCallbackClaimWhere(mpesaTx.id),
         data: {
           status: 'FAILED',
           callbackReceived: true,

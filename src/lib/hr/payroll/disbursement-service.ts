@@ -20,6 +20,7 @@
 
 import { db, withImmutabilityBypass } from '@/lib/db';
 import { isB2CConfigured, initiatePayrollB2C, queryPayrollB2CStatus } from '@/lib/mpesa-b2c';
+import { assertDarajaCredentials, resolveMpesaEnvironment } from '@/lib/mpesa-environment';
 import { hrAudit, HrEntityType } from '../audit';
 import { PayrollLifecycleError, type RunActorContext } from './run-service';
 
@@ -90,17 +91,43 @@ export async function disburseRunViaMpesa(
     );
   }
 
+  let mpesaEnvironment;
+  try {
+    mpesaEnvironment = resolveMpesaEnvironment(
+      process.env.MPESA_ENVIRONMENT,
+      process.env.NODE_ENV,
+      process.env.APP_MODE,
+      process.env.MPESA_B2C_ALLOW_MOCK === 'true',
+    );
+    if (mpesaEnvironment !== 'mock') {
+      assertDarajaCredentials(mpesaEnvironment, {
+        MPESA_CONSUMER_KEY: Boolean(process.env.MPESA_CONSUMER_KEY),
+        MPESA_CONSUMER_SECRET: Boolean(process.env.MPESA_CONSUMER_SECRET),
+        MPESA_SHORTCODE: Boolean(process.env.MPESA_SHORTCODE),
+        MPESA_INITIATOR_NAME: Boolean(process.env.MPESA_INITIATOR_NAME),
+        MPESA_INITIATOR_CREDENTIAL: Boolean(
+          process.env.MPESA_INITIATOR_PASSWORD || process.env.MPESA_SECURITY_CREDENTIAL,
+        ),
+      });
+    }
+  } catch (error) {
+    throw new PayrollLifecycleError(
+      'B2C_NOT_CONFIGURED',
+      error instanceof Error ? error.message : 'M-Pesa environment or credentials are invalid.',
+      400,
+    );
+  }
+
   const production = process.env.NODE_ENV === 'production';
-  const mock = !isB2CConfigured();
-  // Mock mode is development-default. A production build may opt in
-  // explicitly (staging / hermetic QA) via MPESA_B2C_ALLOW_MOCK=true; the
-  // opt-in is audit-logged so a mock settlement can never hide behind
-  // NODE_ENV alone.
-  const mockAllowed = !production || process.env.MPESA_B2C_ALLOW_MOCK === 'true';
+  const mock = mpesaEnvironment === 'mock';
+  const mockAllowed =
+    !production ||
+    process.env.MPESA_B2C_ALLOW_MOCK === 'true' ||
+    process.env.APP_MODE === 'local-offline';
   if (mock && !mockAllowed) {
     throw new PayrollLifecycleError(
       'B2C_NOT_CONFIGURED',
-      'M-Pesa B2C is not configured. Set MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET, MPESA_SHORTCODE, MPESA_INITIATOR_NAME and the initiator credential before disbursing payroll in production (or set MPESA_B2C_ALLOW_MOCK=true on a staging system for simulated disbursement).',
+      'M-Pesa B2C is in mock mode. Select sandbox or production with complete Daraja credentials, or explicitly approve MPESA_B2C_ALLOW_MOCK on a staging system.',
       400,
     );
   }

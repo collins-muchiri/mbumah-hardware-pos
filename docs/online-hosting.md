@@ -25,7 +25,7 @@ The template pre-wires the subdomain workspace variables for a `mbumah.co.ke` de
 - `NEXTAUTH_URL=https://app.mbumah.co.ke` (the canonical console URL) and the shared cookie block (`NEXTAUTH_COOKIE_DOMAIN=.mbumah.co.ke`, `NEXTAUTH_COOKIE_SECURE=true`, `NEXTAUTH_COOKIE_SAME_SITE=lax`) for single sign-on across the console and every branch subdomain.
 - `ALLOWED_HOSTS=app.mbumah.co.ke,*.mbumah.co.ke,mbumah.co.ke,localhost,127.0.0.1`: the host allowlist. Unknown hosts are rejected with 403 (host header attack protection).
 - `DATABASE_URL` / `DIRECT_URL`: production PostgreSQL (commented placeholders in the template). Online mode is a production deployment; do not run it on SQLite.
-- `MPESA_CALLBACK_URL=https://app.mbumah.co.ke/api/payments/mpesa/callback` (commented placeholder): one root callback serves every branch, because the callback resolves the store from the transaction (see [Tunnel development](tunnel-development.md) for how the callback stays branch-agnostic).
+- `MPESA_CALLBACK_URL=https://app.mbumah.co.ke/api/payments/mpesa/callback` plus a randomly generated `MPESA_CALLBACK_TOKEN` (at least 32 characters): one root callback serves every branch, because the callback resolves the store from the transaction. Keep the token in the deployment secret store and redact the `callbackToken` query parameter from proxy/access logs (see [Tunnel development](tunnel-development.md)).
 
 ## 2. x-forwarded-host trust (TRUST_X_FORWARDED_HOST)
 

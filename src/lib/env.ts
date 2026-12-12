@@ -187,10 +187,13 @@ const envSchema = z.object({
   LOCAL_DNS_MODE: z.enum(['hosts', 'dnsmasq', 'router-dns', 'manual', 'none']).optional(),
   LOCAL_DOMAIN: z.string().optional(),
   ENABLE_LOCAL_HTTPS: z.string().optional(),
-  // M-Pesa environment selector documented for offline mode ("mock" default
-  // offline). mpesa-daraja.ts currently derives the mode from credentials +
-  // NODE_ENV; declaring the name here documents the intended offline value.
+  // One explicit selector governs STK initiation, status queries and B2C.
+  // Development defaults to mock; normal production runtimes must set it.
   MPESA_ENVIRONMENT: z.enum(['mock', 'sandbox', 'production']).optional(),
+  MPESA_ALLOW_MOCK_PAYMENTS: z.enum(['true', 'false']).optional(),
+  MPESA_CALLBACK_TOKEN: z.string().optional().refine((value) => !value || value.length >= 32, {
+    message: 'MPESA_CALLBACK_TOKEN must contain at least 32 characters when configured.',
+  }),
   APP_MODE: z.string().optional(),
 });
 
