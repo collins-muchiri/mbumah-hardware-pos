@@ -3,6 +3,7 @@ import {
   calculateBaseQuantity,
   calculateBaseUnitCogs,
   prorateBaseQuantity,
+  remainingBaseQuantity,
 } from '@/lib/base-unit-cogs';
 
 describe('base-unit costing snapshots', () => {
@@ -32,6 +33,16 @@ describe('base-unit costing snapshots', () => {
     const refundedBaseQuantity = prorateBaseQuantity(originalBaseQuantity, 2, 1);
     expect(refundedBaseQuantity).toBe(0.05);
     // A later live product factor of 0.04 must not alter this refund snapshot.
+  });
+
+  it('uses the residual on the final tranche to eliminate rounding drift', () => {
+    const first = prorateBaseQuantity(0.1, 3, 1);
+    const second = prorateBaseQuantity(0.1, 3, 1);
+    const final = remainingBaseQuantity(0.1, first + second);
+    expect(first).toBe(0.0333);
+    expect(second).toBe(0.0333);
+    expect(final).toBe(0.0334);
+    expect(first + second + final).toBe(0.1);
   });
 
   it('rejects invalid costing inputs', () => {
