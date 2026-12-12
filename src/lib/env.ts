@@ -191,7 +191,9 @@ const envSchema = z.object({
   // offline). mpesa-daraja.ts currently derives the mode from credentials +
   // NODE_ENV; declaring the name here documents the intended offline value.
   MPESA_ENVIRONMENT: z.enum(['mock', 'sandbox', 'production']).optional(),
-  MPESA_CALLBACK_TOKEN: z.string().min(32).optional(),
+  MPESA_CALLBACK_TOKEN: z.string().optional().refine((value) => !value || value.length >= 32, {
+    message: 'MPESA_CALLBACK_TOKEN must contain at least 32 characters when configured.',
+  }),
   APP_MODE: z.string().optional(),
 });
 

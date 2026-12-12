@@ -1,11 +1,10 @@
 // POST /api/payments/mpesa/callback - Safaricom Daraja STK Push result webhook.
 //
 // AUDIT REMEDIATION - FINANCIAL_MODULE_AUDIT_REPORT.md:
-//   • F6-1 (P0): this endpoint was publicly forgeable - no credential check,
-//     no IP allowlist, and it accepted a flat "mock" body shape. Now validates
-//     HTTP Basic credentials (MPESA_CALLBACK_USERNAME / MPESA_CALLBACK_PASSWORD)
-//     and an optional IP allowlist (MPESA_CALLBACK_IPS), and rejects the mock
-//     shape outside development. Every rejection is written to SecurityEvent.
+//   • F6-1 (P0): real Daraja callbacks require a random URL token (MPESA_CALLBACK_TOKEN)
+//     checked in constant time. Client-supplied forwarding headers are not treated
+//     as authentication, and success callbacks must match the stored amount, phone,
+//     merchant request ID and a valid receipt before settlement.
 //   • F6-3 (P0): the confirmation used to throw on every success
 //     (`CashDrawerLog.userId = 'system'` violated the FK) because the
 //     MpesaTransaction had already been flipped COMPLETED *outside* the tx.
@@ -30,7 +29,6 @@
 // requireAuth - do not "fix" that.
 
 import { type NextRequest } from 'next/server';
-import nodeCrypto from 'crypto';
 import { db, withImmutabilityBypass } from '@/lib/db';
 import { systemLog, withErrorBoundary } from '@/lib/logger';
 import { LogSeverity, LogComponent, PaymentStatus } from '@/lib/types';
@@ -113,7 +111,17 @@ async function authorizeCallback(request: NextRequest): Promise<Response | null>
   const verdict = verifyMpesaCallbackToken(
     process.env.MPESA_CALLBACK_TOKEN,
     url.searchParams.get('callbackToken'),
-    process.env.NODE_ENV === 'production',
+    (() => {
+      const mockOnly =
+        process.env.MPESA_ENVIRONMENT === 'mock' || process.env.APP_MODE === 'local-offline';
+      const hasDarajaCredentials = Boolean(
+        process.env.MPESA_CONSUMER_KEY &&
+        process.env.MPESA_CONSUMER_SECRET &&
+        process.env.MPESA_PASSKEY &&
+        process.env.MPESA_SHORTCODE,
+      );
+      return hasDarajaCredentials || (process.env.NODE_ENV === 'production' && !mockOnly);
+    })(),
   );
 
   if (verdict === 'not-configured') {
@@ -225,7 +233,7 @@ async function mpesaCallbackHandler(...args: unknown[]): Promise<Response> {
     );
   }
 
-  // F6-1 - credential / IP gate before anything else.
+  // F6-1 - callback-token gate before body parsing or database access.
   const rejection = await authorizeCallback(request);
   if (rejection) return rejection;
 
@@ -257,7 +265,7 @@ async function mpesaCallbackHandler(...args: unknown[]): Promise<Response> {
   if (
     !data.checkoutRequestId ||
     data.checkoutRequestId.length > 128 ||
-    !/^\\d+$/.test(data.resultCode)
+    !/^\d+$/.test(data.resultCode)
   ) {
     await logSecurityEvent({
       eventType: 'INVALID_INPUT',

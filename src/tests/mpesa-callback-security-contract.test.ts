@@ -8,7 +8,7 @@ describe('M-Pesa callback security route contract', () => {
   it('authenticates the callback URL before processing the body or querying a payment', () => {
     const route = source('src/app/api/payments/mpesa/callback/route.ts');
     const auth = route.indexOf('await authorizeCallback(request)');
-    const parse = route.indexOf('await request.json()');
+    const parse = route.indexOf('await readJsonBody');
     const lookup = route.indexOf('db.mpesaTransaction.findFirst');
     expect(auth).toBeGreaterThan(-1);
     expect(auth).toBeLessThan(parse);

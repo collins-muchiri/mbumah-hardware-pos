@@ -181,7 +181,9 @@ export async function initiateStkPush(req: StkPushRequest): Promise<StkPushResul
   // a random per-environment bearer token. Keep this outside the catch below:
   // missing callback security is a configuration error, not a reason to fall
   // back to a simulated payment.
-  if (process.env.NODE_ENV === 'production' && !darajaConfigured) {
+  const explicitMockMode =
+    process.env.MPESA_ENVIRONMENT === 'mock' || process.env.APP_MODE === 'local-offline';
+  if (process.env.NODE_ENV === 'production' && !darajaConfigured && !explicitMockMode) {
     throw new Error('Production M-Pesa credentials are incomplete; refusing simulated payment fallback.');
   }
   const callbackUrl = darajaConfigured
