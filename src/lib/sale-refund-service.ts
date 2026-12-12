@@ -53,7 +53,7 @@ import Decimal from 'decimal.js';
 import { KES } from '@/lib/money';
 import { toDec, round2 } from '@/lib/utils/financialMath';
 import { calculateEarnedPoints } from '@/lib/loyalty-utils';
-import { findActiveCashierShiftId } from '@/lib/active-shift';
+import { findActiveCashierShiftId, physicalCashDrawerWhere } from '@/lib/active-shift';
 import { generateReceiptNumber } from '@/lib/helpers';
 import { withSequenceRetry, isP2002 } from '@/lib/sequence';
 import { recordRefundJournalEntry } from '@/lib/account-helper';
@@ -723,7 +723,7 @@ export async function applySaleRefund(
     const cashPortion = tenderShares['CASH'] ?? 0;
     if (cashPortion > 0) {
       const agg = await tx.cashDrawerLog.aggregate({
-        where: { storeId: original.storeId },
+        where: physicalCashDrawerWhere(original.storeId),
         _sum: { amount: true },
       });
       const runningBalance = round2(
@@ -1129,7 +1129,7 @@ export async function healStrandedOriginal(
     const cashPortion = tenderShares['CASH'] ?? 0;
     if (cashPortion > 0) {
       const agg = await tx.cashDrawerLog.aggregate({
-        where: { storeId: original.storeId },
+        where: physicalCashDrawerWhere(original.storeId),
         _sum: { amount: true },
       });
       const runningBalance = round2(
@@ -1139,6 +1139,7 @@ export async function healStrandedOriginal(
         data: {
           storeId: original.storeId,
           userId: params.actorUserId,
+          shiftId: await findActiveCashierShiftId(tx, original.storeId, params.actorUserId),
           action: 'REFUND',
           amount: -cashPortion,
           balance: runningBalance,

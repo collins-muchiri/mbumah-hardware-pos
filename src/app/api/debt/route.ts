@@ -12,7 +12,7 @@ import { withSessionAuth, FINANCIAL_ROLES, getSessionFromRequest } from '@/lib/a
 // (0 + Decimal("123.45") → "0123.45").
 import { toDec, round2 } from '@/lib/utils/financialMath';
 import { readJsonBody, bodyDoorRejected } from '@/lib/request-body';
-import { findActiveCashierShiftId } from '@/lib/active-shift';
+import { findActiveCashierShiftId, physicalCashDrawerWhere } from '@/lib/active-shift';
 
 export const dynamic = 'force-dynamic';
 
@@ -325,7 +325,7 @@ async function recordDebtPaymentHandler(...args: unknown[]): Promise<Response> {
     if (paymentMethod === 'CASH') {
       // R6 remediation: SUM-derived running balance (concurrency-safe).
       const drawerAgg = await tx.cashDrawerLog.aggregate({
-        where: { storeId },
+        where: physicalCashDrawerWhere(storeId),
         _sum: { amount: true },
       });
       const currentBalance = Number(drawerAgg._sum.amount ?? 0);

@@ -42,7 +42,7 @@ import { refundableLinesFrom, deriveRefundRowState } from '@/lib/sale-refund-ser
 import { getVatRatePercent } from '@/lib/vat-settings';
 import { enqueueOutbox } from '@/lib/outbox';
 import { withSequenceRetry, isP2002 } from '@/lib/sequence';
-import { findActiveCashierShiftId } from '@/lib/active-shift';
+import { findActiveCashierShiftId, physicalCashDrawerWhere } from '@/lib/active-shift';
 
 export const dynamic = 'force-dynamic';
 
@@ -1674,7 +1674,7 @@ async function createTransactionInner(
       // amounts instead of read-latest-row + write - the old pattern lost
       // updates whenever two cash events ran concurrently.
       const agg = await tx.cashDrawerLog.aggregate({
-        where: { storeId },
+        where: physicalCashDrawerWhere(storeId),
         _sum: { amount: true },
       });
       const runningBalance = Number(agg._sum.amount ?? 0) + Number(cashDrawerAmount);
