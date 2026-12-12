@@ -31,13 +31,35 @@ describe('M-Pesa callback authentication', () => {
     expect(authorizeMpesaCallback({ ...base, callbackUsername: 'daraja' }))
       .toMatchObject({ authorized: false, status: 503 });
   });
-  it('applies a configured IP allowlist as an additional gate', () => {
+  it('refuses forwarded-IP allowlisting unless a trusted proxy is explicitly enabled', () => {
+    expect(authorizeMpesaCallback({
+      ...base,
+      callbackToken: 'secret-token',
+      url: `${base.url}?callback_token=secret-token`,
+      allowedIps: '203.0.113.10,203.0.113.11',
+      remoteIp: '203.0.113.10',
+    })).toMatchObject({
+      authorized: false,
+      status: 503,
+      reason: 'callback_ip_allowlist_requires_trusted_proxy',
+    });
+  });
+  it('applies the IP allowlist when the trusted ingress proxy is enabled', () => {
     expect(authorizeMpesaCallback({
       ...base,
       callbackToken: 'secret-token',
       url: `${base.url}?callback_token=secret-token`,
       allowedIps: '203.0.113.10,203.0.113.11',
       remoteIp: '198.51.100.7',
+      trustedProxy: true,
     })).toMatchObject({ authorized: false, status: 403 });
+    expect(authorizeMpesaCallback({
+      ...base,
+      callbackToken: 'secret-token',
+      url: `${base.url}?callback_token=secret-token`,
+      allowedIps: '203.0.113.10,203.0.113.11',
+      remoteIp: '203.0.113.10',
+      trustedProxy: true,
+    })).toEqual({ authorized: true });
   });
 });
