@@ -74,6 +74,15 @@ describe('goods receipt idempotency and audit trail contract', () => {
     expect(supplierScreen).toContain('receiveMutation.mutate(idempotencyKey)');
   });
 
+  it('exposes persisted GRN history in PO detail with cost-field permissions', () => {
+    const route = read('src/app/api/purchase-orders/[id]/route.ts');
+    expect(route).toContain('goodsReceipts: {');
+    expect(route).toContain("orderBy: { receivedAt: 'desc' }");
+    expect(route).toContain('goodsReceipts: purchaseOrder.goodsReceipts.map');
+    expect(route).toContain('grossAmount: canViewCost ? Number(receipt.grossAmount) : null');
+    expect(route).toContain('unitCost: canViewCost ? Number(line.unitCost) : null');
+  });
+
   it('links each stock movement to the persistent GRN, not merely the PO', () => {
     const route = read('src/app/api/purchase-orders/[id]/route.ts');
     expect(route).toContain('idempotencyKey: `grn:${goodsReceipt.id}:${item.id}`');
