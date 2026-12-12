@@ -50,6 +50,17 @@ async function getPurchaseOrderHandler(
           },
         },
       },
+      goodsReceipts: {
+        orderBy: { receivedAt: 'desc' },
+        include: {
+          receivedBy: { select: { id: true, name: true } },
+          lines: {
+            include: {
+              product: { select: { id: true, name: true, sku: true, unitType: true } },
+            },
+          },
+        },
+      },
       createdBy: { select: { id: true, name: true } },
       approvedBy: { select: { id: true, name: true } },
       receivedBy: { select: { id: true, name: true } },
@@ -139,6 +150,18 @@ async function getPurchaseOrderHandler(
         product: it.product
           ? { ...it.product, costPrice: canViewCost ? Number(it.product.costPrice) : null }
           : it.product,
+      })),
+      // GRN audit trail: one row per committed receipt, not just PO progress.
+      // Costs stay behind the same inventory.view.cost permission gate.
+      goodsReceipts: purchaseOrder.goodsReceipts.map((receipt) => ({
+        ...receipt,
+        grossAmount: canViewCost ? Number(receipt.grossAmount) : null,
+        lines: receipt.lines.map((line) => ({
+          ...line,
+          quantityReceived: Number(line.quantityReceived),
+          unitCost: canViewCost ? Number(line.unitCost) : null,
+          totalCost: canViewCost ? Number(line.totalCost) : null,
+        })),
       })),
       // v2.251.0: the aisle's band rides the birth's walk aisle (additive
       // + optional — a failed read answers null and the strip keeps its
