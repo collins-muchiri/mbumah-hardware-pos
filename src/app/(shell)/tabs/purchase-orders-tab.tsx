@@ -30,6 +30,7 @@ import { consumeOrderHandoff, mapOrderHandoffToPoItems, orderBlockRodeStamp, ord
 // (the mirror law: the committed rows read the SAME one home the dialog
 // reads — one answer paints the row, speaks the words, fills the meter).
 import { buildReceiveInitials, receiveRowState, describeReceivePlan, drillLineState, describeDrillProgress, receiveMaker, receiveSuccessVoice, receiveShortfallPointer, receiveShortfallEcho, drillFollowUpDoor } from '@/lib/po-receive';
+import { buildPendingGrnAttempt, normalizeGrnReceiptLines, parsePendingGrnAttempt, restorePendingGrnQuantities } from '@/lib/grn-idempotency';
 import type { ReceivePlan } from '@/lib/po-receive';
 // v2.251.0 THE WALK'S WHEN — the detail strip's cadence chip wears the
 // census's own four houses (one home, byte-identical classes to the
@@ -1045,6 +1046,28 @@ function ReceiveItemsDialog({
   const { user } = useAuthStore();
   const [receivedQtys, setReceivedQtys] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
+  // Reuse a key after a network timeout so the server replays the original GRN.
+  const receiveIdempotencyKeyRef = useRef<string | null>(null);
+  const receiveIdempotencyStorageKey = purchaseOrder
+    ? `mbt:grn-idempotency:${purchaseOrder.id}`
+    : null;
+  const clearReceiveIdempotencyKey = () => {
+    receiveIdempotencyKeyRef.current = null;
+    if (receiveIdempotencyStorageKey && typeof window !== 'undefined') {
+      window.sessionStorage.removeItem(receiveIdempotencyStorageKey);
+    }
+  };
+  const getReceiveIdempotencyKey = (receivedItems: { itemId: string; receivedQty: number }[]) => {
+    const stored = receiveIdempotencyStorageKey && typeof window !== 'undefined'
+      ? parsePendingGrnAttempt(window.sessionStorage.getItem(receiveIdempotencyStorageKey))
+      : null;
+    const attempt = buildPendingGrnAttempt(stored, receivedItems, () => crypto.randomUUID());
+    receiveIdempotencyKeyRef.current = attempt.key;
+    if (receiveIdempotencyStorageKey && typeof window !== 'undefined') {
+      window.sessionStorage.setItem(receiveIdempotencyStorageKey, JSON.stringify(attempt));
+    }
+    return attempt.key;
+  };
   // v2.426.0 THE RECEIVE'S MAKER — the day's honest read (one home with
   // the fill's arithmetic): the chip, the call door and the toast all
   // share this one answer. The honest absence is the null — a wire
@@ -1052,10 +1075,19 @@ function ReceiveItemsDialog({
   const maker = receiveMaker(purchaseOrder?.supplier);
 
   React.useEffect(() => {
+    const pending = receiveIdempotencyStorageKey && typeof window !== 'undefined'
+      ? parsePendingGrnAttempt(window.sessionStorage.getItem(receiveIdempotencyStorageKey))
+      : null;
+    receiveIdempotencyKeyRef.current = pending?.key ?? null;
     if (purchaseOrder?.items && open) {
-      // v2.417.0 THE REMAINING LAW — every open pen opens at its line's
-      // remaining units, every closed line at '0' (the fill's one home).
-      setReceivedQtys(buildReceiveInitials(purchaseOrder.items));
+      // Restore the exact unconfirmed submission so a retry replays the
+      // same payload even after this dialog closes or the page reloads.
+      const defaults = buildReceiveInitials(purchaseOrder.items);
+      setReceivedQtys(restorePendingGrnQuantities(
+        defaults,
+        pending,
+        purchaseOrder.items.map((item) => item.id),
+      ));
       setError(null);
     }
   }, [purchaseOrder, open]);
@@ -1073,13 +1105,16 @@ function ReceiveItemsDialog({
         .filter(([, qty]) => parseFloat(qty) > 0)
         .map(([itemId, qty]) => ({ itemId, receivedQty: parseFloat(qty) }));
       if (receivedItems.length === 0 || submitPlan.empty) throw new Error('No items to receive');
+      const idempotencyKey = getReceiveIdempotencyKey(receivedItems);
       return purchaseOrdersApi.receiveItems(
         purchaseOrder.id,
         receivedItems,
+        idempotencyKey,
         user?.id || undefined
       );
     },
     onSuccess: (_data, submitPlan) => {
+      clearReceiveIdempotencyKey();
       queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
       queryClient.invalidateQueries({ queryKey: ['purchase-order-detail'] });
       // v2.426.0 THE TOAST NAMES THE DAY — the receipt speaks its maker
@@ -1113,10 +1148,21 @@ function ReceiveItemsDialog({
     if (!purchaseOrder?.items) return;
     setError(null);
 
+    const submittedLines = Object.entries(receivedQtys)
+      .filter(([, value]) => parseFloat(value) > 0)
+      .map(([itemId, value]) => ({ itemId, receivedQty: parseFloat(value) }));
+    const pending = receiveIdempotencyStorageKey && typeof window !== 'undefined'
+      ? parsePendingGrnAttempt(window.sessionStorage.getItem(receiveIdempotencyStorageKey))
+      : null;
+    const isExactPendingReplay = Boolean(
+      pending &&
+      JSON.stringify(pending.receivedItems) === JSON.stringify(normalizeGrnReceiptLines(submittedLines)),
+    );
+
     for (const item of purchaseOrder.items) {
       const qty = parseFloat(receivedQtys[item.id] || '0');
       const remaining = item.quantity - item.receivedQty;
-      if (qty > remaining) {
+      if (qty > remaining && !isExactPendingReplay) {
         setError(`Cannot receive more than remaining quantity for ${item.productName || 'item'}`);
         return;
       }
@@ -1222,7 +1268,10 @@ function ReceiveItemsDialog({
                 size="sm"
                 className="h-7 px-2 text-xs"
                 data-testid="receive-fill-all"
-                onClick={fillAllRemaining}
+                onClick={() => {
+                  clearReceiveIdempotencyKey();
+                  fillAllRemaining();
+                }}
               >
                 <ListChecks className="mr-1 h-3.5 w-3.5" />
                 Fill all remaining
@@ -1233,7 +1282,10 @@ function ReceiveItemsDialog({
                 size="sm"
                 className="h-7 px-2 text-xs"
                 data-testid="receive-clear-all"
-                onClick={clearAllPens}
+                onClick={() => {
+                  clearReceiveIdempotencyKey();
+                  clearAllPens();
+                }}
               >
                 <Eraser className="mr-1 h-3.5 w-3.5" />
                 Clear all
@@ -1305,9 +1357,10 @@ function ReceiveItemsDialog({
                       min="0"
                       max={remaining}
                       value={receivedQtys[item.id] || '0'}
-                      onChange={(e) =>
-                        setReceivedQtys({ ...receivedQtys, [item.id]: e.target.value })
-                      }
+                      onChange={(e) => {
+                        clearReceiveIdempotencyKey();
+                        setReceivedQtys({ ...receivedQtys, [item.id]: e.target.value });
+                      }}
                       className={`h-9 text-sm ${
                         isOver
                           ? 'border-red-400 focus-visible:ring-red-400'

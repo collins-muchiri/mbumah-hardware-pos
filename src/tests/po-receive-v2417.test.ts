@@ -240,7 +240,8 @@ describe('the receive dialog\u2019s face (v2.417.0) — the fill lands on the de
     // v2.419.0: the import grew the drill's mirror reads (the drill wears
     // the receive's truth from the SAME one home) — the pin grew with it.
     expect(tabSrc).toContain("import { buildReceiveInitials, receiveRowState, describeReceivePlan, drillLineState, describeDrillProgress, receiveMaker, receiveSuccessVoice, receiveShortfallPointer, receiveShortfallEcho, drillFollowUpDoor } from '@/lib/po-receive';");
-    expect(tabSrc).toContain('setReceivedQtys(buildReceiveInitials(purchaseOrder.items));');
+    expect(tabSrc).toContain('const defaults = buildReceiveInitials(purchaseOrder.items);');
+    expect(tabSrc).toContain('setReceivedQtys(restorePendingGrnQuantities(');
     expect(tabSrc).toContain('receiveRowState(item, receivedQtys[item.id])');
     expect(tabSrc).toContain('describeReceivePlan(items, receivedQtys)');
   });

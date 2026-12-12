@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Truck, Search, Plus, Star, Eye, Loader2, X, Phone, Mail, MapPin, Building2, User, FileText, ChevronRight, Download, Package, CalendarDays, ClipboardCheck, AlertTriangle, Hash, Clock, CheckCircle2, Circle, Award, Timer, MessageSquare, Smartphone, Send, MoreVertical, DollarSign, ClipboardList } from 'lucide-react';
 import { parseInitialNamedMember } from '@/lib/tab-url';
+import { buildPendingGrnAttempt, parsePendingGrnAttempt, restorePendingGrnQuantities } from '@/lib/grn-idempotency';
 
 // v2.253.0 THE BIRTH'S FIFTH FACE — the supplier's roster wears the
 // violet birth (the branch roster's own chip), the aisle's band as the
@@ -868,28 +869,58 @@ function ReceivePODialog({
 }) {
   const queryClient = useQueryClient();
   const [receivedQtys, setReceivedQtys] = useState<Record<string, string>>({});
+  const receiveIdempotencyKeyRef = useRef<string | null>(null);
+  const receiveIdempotencyStorageKey = purchaseOrder
+    ? `mbt:grn-idempotency:${purchaseOrder.id}`
+    : null;
+  const clearReceiveIdempotencyKey = () => {
+    receiveIdempotencyKeyRef.current = null;
+    if (receiveIdempotencyStorageKey && typeof window !== 'undefined') {
+      window.sessionStorage.removeItem(receiveIdempotencyStorageKey);
+    }
+  };
+  const getReceiveIdempotencyKey = (receivedItems: { itemId: string; receivedQty: number }[]) => {
+    const stored = receiveIdempotencyStorageKey && typeof window !== 'undefined'
+      ? parsePendingGrnAttempt(window.sessionStorage.getItem(receiveIdempotencyStorageKey))
+      : null;
+    const attempt = buildPendingGrnAttempt(stored, receivedItems, () => crypto.randomUUID());
+    receiveIdempotencyKeyRef.current = attempt.key;
+    if (receiveIdempotencyStorageKey && typeof window !== 'undefined') {
+      window.sessionStorage.setItem(receiveIdempotencyStorageKey, JSON.stringify(attempt));
+    }
+    return attempt.key;
+  };
 
   React.useEffect(() => {
+    const pending = receiveIdempotencyStorageKey && typeof window !== 'undefined'
+      ? parsePendingGrnAttempt(window.sessionStorage.getItem(receiveIdempotencyStorageKey))
+      : null;
+    receiveIdempotencyKeyRef.current = pending?.key ?? null;
     if (purchaseOrder?.items) {
       const initial: Record<string, string> = {};
       purchaseOrder.items.forEach((item) => {
         const remaining = item.quantity - item.receivedQty;
         initial[item.id] = remaining > 0 ? String(remaining) : '0';
       });
-      setReceivedQtys(initial);
+      setReceivedQtys(restorePendingGrnQuantities(
+        initial,
+        pending,
+        purchaseOrder.items.map((item) => item.id),
+      ));
     }
   }, [purchaseOrder, open]);
 
   const receiveMutation = useMutation({
-    mutationFn: () => {
+    mutationFn: (idempotencyKey: string) => {
       if (!purchaseOrder) throw new Error('No PO selected');
       const receivedItems = Object.entries(receivedQtys)
         .filter(([, qty]) => parseFloat(qty) > 0)
         .map(([itemId, qty]) => ({ itemId, receivedQty: parseFloat(qty) }));
       if (receivedItems.length === 0) throw new Error('No items to receive');
-      return purchaseOrdersApi.receiveItems(purchaseOrder.id, receivedItems);
+      return purchaseOrdersApi.receiveItems(purchaseOrder.id, receivedItems, idempotencyKey);
     },
     onSuccess: () => {
+      clearReceiveIdempotencyKey();
       queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
       queryClient.invalidateQueries({ queryKey: ['supplier-detail'] });
       queryClient.invalidateQueries({ queryKey: ['suppliers'] });
@@ -929,7 +960,10 @@ function ReceivePODialog({
                     min="0"
                     max={remaining}
                     value={receivedQtys[item.id] || '0'}
-                    onChange={(e) => setReceivedQtys({ ...receivedQtys, [item.id]: e.target.value })}
+                    onChange={(e) => {
+                      clearReceiveIdempotencyKey();
+                      setReceivedQtys({ ...receivedQtys, [item.id]: e.target.value });
+                    }}
                     className="h-9 text-sm"
                     disabled={remaining <= 0}
                   />
@@ -942,7 +976,13 @@ function ReceivePODialog({
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button
             type="button"
-            onClick={() => receiveMutation.mutate()}
+            onClick={() => {
+              const receivedItems = Object.entries(receivedQtys)
+                .filter(([, qty]) => parseFloat(qty) > 0)
+                .map(([itemId, qty]) => ({ itemId, receivedQty: parseFloat(qty) }));
+              const idempotencyKey = getReceiveIdempotencyKey(receivedItems);
+              receiveMutation.mutate(idempotencyKey);
+            }}
             disabled={receiveMutation.isPending}
           >
             {receiveMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
