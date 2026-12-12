@@ -30,6 +30,7 @@ import { consumeOrderHandoff, mapOrderHandoffToPoItems, orderBlockRodeStamp, ord
 // (the mirror law: the committed rows read the SAME one home the dialog
 // reads — one answer paints the row, speaks the words, fills the meter).
 import { buildReceiveInitials, receiveRowState, describeReceivePlan, drillLineState, describeDrillProgress, receiveMaker, receiveSuccessVoice, receiveShortfallPointer, receiveShortfallEcho, drillFollowUpDoor } from '@/lib/po-receive';
+import { buildPendingGrnAttempt, normalizeGrnReceiptLines, parsePendingGrnAttempt, restorePendingGrnQuantities } from '@/lib/grn-idempotency';
 import type { ReceivePlan } from '@/lib/po-receive';
 // v2.251.0 THE WALK'S WHEN — the detail strip's cadence chip wears the
 // census's own four houses (one home, byte-identical classes to the
@@ -1056,17 +1057,16 @@ function ReceiveItemsDialog({
       window.sessionStorage.removeItem(receiveIdempotencyStorageKey);
     }
   };
-  const getReceiveIdempotencyKey = () => {
-    if (receiveIdempotencyKeyRef.current) return receiveIdempotencyKeyRef.current;
+  const getReceiveIdempotencyKey = (receivedItems: { itemId: string; receivedQty: number }[]) => {
     const stored = receiveIdempotencyStorageKey && typeof window !== 'undefined'
-      ? window.sessionStorage.getItem(receiveIdempotencyStorageKey)
+      ? parsePendingGrnAttempt(window.sessionStorage.getItem(receiveIdempotencyStorageKey))
       : null;
-    const key = stored || crypto.randomUUID();
-    receiveIdempotencyKeyRef.current = key;
+    const attempt = buildPendingGrnAttempt(stored, receivedItems, () => crypto.randomUUID());
+    receiveIdempotencyKeyRef.current = attempt.key;
     if (receiveIdempotencyStorageKey && typeof window !== 'undefined') {
-      window.sessionStorage.setItem(receiveIdempotencyStorageKey, key);
+      window.sessionStorage.setItem(receiveIdempotencyStorageKey, JSON.stringify(attempt));
     }
-    return key;
+    return attempt.key;
   };
   // v2.426.0 THE RECEIVE'S MAKER — the day's honest read (one home with
   // the fill's arithmetic): the chip, the call door and the toast all
@@ -1075,13 +1075,19 @@ function ReceiveItemsDialog({
   const maker = receiveMaker(purchaseOrder?.supplier);
 
   React.useEffect(() => {
-    receiveIdempotencyKeyRef.current = receiveIdempotencyStorageKey && typeof window !== 'undefined'
-      ? window.sessionStorage.getItem(receiveIdempotencyStorageKey)
+    const pending = receiveIdempotencyStorageKey && typeof window !== 'undefined'
+      ? parsePendingGrnAttempt(window.sessionStorage.getItem(receiveIdempotencyStorageKey))
       : null;
+    receiveIdempotencyKeyRef.current = pending?.key ?? null;
     if (purchaseOrder?.items && open) {
-      // v2.417.0 THE REMAINING LAW — every open pen opens at its line's
-      // remaining units, every closed line at '0' (the fill's one home).
-      setReceivedQtys(buildReceiveInitials(purchaseOrder.items));
+      // Restore the exact unconfirmed submission so a retry replays the
+      // same payload even after this dialog closes or the page reloads.
+      const defaults = buildReceiveInitials(purchaseOrder.items);
+      setReceivedQtys(restorePendingGrnQuantities(
+        defaults,
+        pending,
+        purchaseOrder.items.map((item) => item.id),
+      ));
       setError(null);
     }
   }, [purchaseOrder, open]);
@@ -1099,7 +1105,7 @@ function ReceiveItemsDialog({
         .filter(([, qty]) => parseFloat(qty) > 0)
         .map(([itemId, qty]) => ({ itemId, receivedQty: parseFloat(qty) }));
       if (receivedItems.length === 0 || submitPlan.empty) throw new Error('No items to receive');
-      const idempotencyKey = getReceiveIdempotencyKey();
+      const idempotencyKey = getReceiveIdempotencyKey(receivedItems);
       return purchaseOrdersApi.receiveItems(
         purchaseOrder.id,
         receivedItems,
@@ -1142,10 +1148,21 @@ function ReceiveItemsDialog({
     if (!purchaseOrder?.items) return;
     setError(null);
 
+    const submittedLines = Object.entries(receivedQtys)
+      .filter(([, value]) => parseFloat(value) > 0)
+      .map(([itemId, value]) => ({ itemId, receivedQty: parseFloat(value) }));
+    const pending = receiveIdempotencyStorageKey && typeof window !== 'undefined'
+      ? parsePendingGrnAttempt(window.sessionStorage.getItem(receiveIdempotencyStorageKey))
+      : null;
+    const isExactPendingReplay = Boolean(
+      pending &&
+      JSON.stringify(pending.receivedItems) === JSON.stringify(normalizeGrnReceiptLines(submittedLines)),
+    );
+
     for (const item of purchaseOrder.items) {
       const qty = parseFloat(receivedQtys[item.id] || '0');
       const remaining = item.quantity - item.receivedQty;
-      if (qty > remaining) {
+      if (qty > remaining && !isExactPendingReplay) {
         setError(`Cannot receive more than remaining quantity for ${item.productName || 'item'}`);
         return;
       }
