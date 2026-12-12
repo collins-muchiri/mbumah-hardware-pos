@@ -57,11 +57,13 @@ describe('goods receipt idempotency and audit trail contract', () => {
     const poScreen = read('src/app/(shell)/tabs/purchase-orders-tab.tsx');
     const supplierScreen = read('src/app/(shell)/tabs/suppliers-tab.tsx');
     expect(api).toContain("'Idempotency-Key': idempotencyKey");
-    expect(poScreen).toContain('receiveIdempotencyKeyRef.current ?? crypto.randomUUID()');
+    expect(poScreen).toContain('getReceiveIdempotencyKey()');
+    expect(poScreen).toContain('const key = stored || crypto.randomUUID()');
     expect(poScreen).toContain('window.sessionStorage.setItem(receiveIdempotencyStorageKey, key)');
     expect(poScreen).toContain('window.sessionStorage.getItem(receiveIdempotencyStorageKey)');
-    expect(poScreen).toContain('submitPlan.idempotencyKey');
-    expect(supplierScreen).toContain('receiveIdempotencyKeyRef.current ?? crypto.randomUUID()');
+    expect(poScreen).toContain('clearReceiveIdempotencyKey()');
+    expect(supplierScreen).toContain('getReceiveIdempotencyKey()');
+    expect(supplierScreen).toContain('const key = stored || crypto.randomUUID()');
     expect(supplierScreen).toContain('window.sessionStorage.setItem(receiveIdempotencyStorageKey, key)');
     expect(supplierScreen).toContain('window.sessionStorage.getItem(receiveIdempotencyStorageKey)');
     expect(supplierScreen).toContain('receiveMutation.mutate(idempotencyKey)');
