@@ -163,7 +163,7 @@ export async function initiateStkPush(req: StkPushRequest): Promise<StkPushResul
   let mpesaTransaction = null as Awaited<ReturnType<typeof db.mpesaTransaction.findFirst>> | null;
   if (storeId && transactionId) {
     mpesaTransaction = await db.mpesaTransaction.findFirst({
-      where: { storeId, transactionId, status: 'PENDING' },
+      where: { storeId, transactionId, status: { in: ['PENDING', 'PROCESSING'] }, callbackReceived: false },
     });
   }
 
@@ -195,8 +195,12 @@ export async function initiateStkPush(req: StkPushRequest): Promise<StkPushResul
       });
 
       if (mpesaTransaction) {
-        await db.mpesaTransaction.update({
-          where: { id: mpesaTransaction.id },
+        await db.mpesaTransaction.updateMany({
+          where: {
+            id: mpesaTransaction.id,
+            status: { in: ['PENDING', 'PROCESSING'] },
+            callbackReceived: false,
+          },
           data: {
             checkoutRequestId: result.checkoutRequestId,
             merchantRequestId: result.merchantRequestId,
@@ -262,8 +266,12 @@ export async function initiateStkPush(req: StkPushRequest): Promise<StkPushResul
     const merchantRequestId = mockData.merchantRequestId || mockData.MerchantRequestID || '';
 
     if (mpesaTransaction) {
-      await db.mpesaTransaction.update({
-        where: { id: mpesaTransaction.id },
+      await db.mpesaTransaction.updateMany({
+        where: {
+          id: mpesaTransaction.id,
+          status: { in: ['PENDING', 'PROCESSING'] },
+          callbackReceived: false,
+        },
         data: { checkoutRequestId, merchantRequestId, status: 'PROCESSING' },
       });
     } else {
@@ -302,8 +310,12 @@ export async function initiateStkPush(req: StkPushRequest): Promise<StkPushResul
     const simulatedMerchantId = `sim_mk_${Date.now()}`;
 
     if (mpesaTransaction) {
-      await db.mpesaTransaction.update({
-        where: { id: mpesaTransaction.id },
+      await db.mpesaTransaction.updateMany({
+        where: {
+          id: mpesaTransaction.id,
+          status: { in: ['PENDING', 'PROCESSING'] },
+          callbackReceived: false,
+        },
         data: { checkoutRequestId: simulatedCheckoutId, merchantRequestId: simulatedMerchantId, status: 'PROCESSING' },
       });
     } else {
