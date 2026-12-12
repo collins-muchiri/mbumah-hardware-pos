@@ -313,7 +313,7 @@ docker compose -f docker-compose.prod.yml restart nginx
    MPESA_PASSKEY=your-production-passkey
    ```
 
-3. Ensure SSL is configured; M-Pesa callbacks require HTTPS.
+3. Ensure SSL is configured; M-Pesa callbacks require HTTPS. `MPESA_ENVIRONMENT` is the explicit gateway selector. Do not infer sandbox or production from `NODE_ENV`; the selected mode controls STK, status queries and B2C.
 4. Register the callback URL in the Daraja portal.
 5. Restart: `docker compose -f docker-compose.prod.yml restart app`.
 

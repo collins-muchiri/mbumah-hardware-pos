@@ -68,6 +68,12 @@ describe('M-Pesa success callback correlation', () => {
     expect(validateSuccessfulMpesaCallback(expected, payload)).toEqual({ valid: false, reason });
   });
 
+  it('rejects a missing stored MerchantRequestID', () => {
+    expect(
+      validateSuccessfulMpesaCallback({ ...expected, merchantRequestId: null }, received),
+    ).toEqual({ valid: false, reason: 'stored_merchant_request_id_missing' });
+  });
+
   it('normalises a Kenyan local phone format before comparing it', () => {
     expect(
       validateSuccessfulMpesaCallback(expected, { ...received, phoneNumber: '0712345678' }),

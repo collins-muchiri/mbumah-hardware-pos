@@ -27,11 +27,11 @@ For serverless PostgreSQL providers, also set `DIRECT_DATABASE_URL` (or `DIRECT_
 | `MPESA_CONSUMER_SECRET` | Yes | Daraja app consumer secret |
 | `MPESA_PASSKEY` | Yes | Lipa Na M-Pesa passkey |
 | `MPESA_SHORTCODE` | No | Business shortcode (default: `174379`) |
-| `MPESA_ENVIRONMENT` | No | `sandbox` or `production` |
+| `MPESA_ENVIRONMENT` | Required in normal production deployments | `mock`, `sandbox` or `production`; development defaults to `mock` |
 | `MPESA_CALLBACK_URL` | Yes | Public callback URL for STK Push |
 | `MPESA_CALLBACK_TOKEN` | Yes for real Daraja | Random secret (at least 32 characters), appended to the callback URL and compared in constant time |
 
-Configure `MPESA_CALLBACK_TOKEN` for every real Daraja environment. It must be a randomly generated value of at least 32 characters (for example, `openssl rand -hex 32`), kept in the deployment secret store and unique per environment. The token is appended to the STK callback URL as `callbackToken`; the callback endpoint rejects missing or invalid tokens. Redact this query parameter from proxy/access logs. Basic Authorization headers and client-supplied forwarding headers are not accepted as callback authentication. For local development and callback testing, see [Troubleshooting and FAQ](troubleshooting-and-faq.md).
+`MPESA_ENVIRONMENT` is the authoritative endpoint selector: `mock` never calls Safaricom, `sandbox` always uses the sandbox host, and `production` always uses the production host (only when `NODE_ENV=production`). Normal production runtimes must set it explicitly. Laptop/offline templates default to `mock`; Docker production deployment requires the variable. Configure `MPESA_CALLBACK_TOKEN` for every real Daraja environment. It must be a randomly generated value of at least 32 characters (for example, `openssl rand -hex 32`), kept in the deployment secret store and unique per environment. The token is appended to the STK callback URL as `callbackToken`; the callback endpoint rejects missing or invalid tokens. Redact this query parameter from proxy/access logs. Basic Authorization headers and client-supplied forwarding headers are not accepted as callback authentication. For local development and callback testing, see [Troubleshooting and FAQ](troubleshooting-and-faq.md).
 
 ## Optional services
 

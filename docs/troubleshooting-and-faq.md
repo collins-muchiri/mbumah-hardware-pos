@@ -45,7 +45,7 @@ bun run dev
 1. **ngrok is still running.** If the ngrok process was stopped, the tunnel is dead and callbacks return 502.
 2. **The callback URL is registered and confirmed on the Daraja portal.** Safaricom sends a one-time validation request to your confirmation and validation URLs; if that returns 404, your app is rejected.
 3. **`MPESA_CONSUMER_KEY` / `MPESA_CONSUMER_SECRET` are for the correct app.** Sandbox credentials do not work against the Production endpoint, and vice versa.
-4. **`MPESA_ENVIRONMENT` matches your credentials** (`sandbox` vs `production`).
+4. **`MPESA_ENVIRONMENT` matches your credentials** (`sandbox` vs `production`). It is the endpoint selector; `NODE_ENV` does not choose the Safaricom host. `mock` never contacts Safaricom. Real sandbox callbacks require a reachable HTTPS callback URL and `MPESA_CALLBACK_TOKEN`.
 5. **Daraja sandbox latency.** The sandbox sometimes has 30 to 60 seconds of lag before the callback fires. Do not assume failure before then.
 6. **Check the ngrok inspector** at `http://localhost:4040`. It shows every request Safaricom made to your tunnel, including the raw POST body and your server's response code. This is the fastest way to debug a missing callback.
 
