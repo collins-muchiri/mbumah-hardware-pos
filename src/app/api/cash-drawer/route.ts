@@ -11,7 +11,7 @@ import { withSessionAuth, getSessionFromRequest } from '@/lib/auth';
 // STRING - the GET summary reduce `sum + e.amount` STRING-CONCATENATED and
 // the POST balance mixed `Number(_sum) + amount` float dust into the ledger.
 import { toDec, round2 } from '@/lib/utils/financialMath';
-import { findActiveCashierShiftId } from '@/lib/active-shift';
+import { findActiveCashierShiftId, physicalCashDrawerWhere } from '@/lib/active-shift';
 import { readJsonBody, bodyDoorRejected } from '@/lib/request-body';
 
 export const dynamic = 'force-dynamic';
@@ -89,13 +89,13 @@ async function getCashDrawerHandler(...args: unknown[]): Promise<Response> {
   // stale/missing under concurrent drawer writes; the SUM of signed amounts
   // is the authoritative store-wide drawer position.
   const balanceAgg = await db.cashDrawerLog.aggregate({
-    where: { storeId },
+    where: physicalCashDrawerWhere(storeId),
     _sum: { amount: true },
   });
   const currentDrawerBalance = round2(toDec(balanceAgg._sum.amount ?? 0));
 
   const summaryData = await db.cashDrawerLog.findMany({
-    where,
+    where: { ...where, NOT: { notes: { startsWith: 'M-Pesa payment received' } } },
     select: { action: true, amount: true },
   });
 
@@ -106,8 +106,10 @@ async function getCashDrawerHandler(...args: unknown[]): Promise<Response> {
   for (const e of summaryData) {
     if (['CASH_IN', 'OPEN', 'SALE'].includes(e.action)) {
       totalCashInDec = totalCashInDec.plus(toDec(e.amount));
-    } else if (['CASH_OUT', 'REFUND'].includes(e.action)) {
+    } else if (e.action === 'CASH_OUT') {
       totalCashOutDec = totalCashOutDec.plus(toDec(e.amount));
+    } else if (e.action === 'REFUND') {
+      totalCashOutDec = totalCashOutDec.plus(toDec(e.amount).abs());
     }
   }
 
@@ -191,7 +193,7 @@ async function createCashDrawerHandler(...args: unknown[]): Promise<Response> {
   // the running balance from the SUM of all drawer amounts instead (same
   // aggregate pattern as src/app/api/transactions/route.ts R6 remediation).
   const balanceAgg = await db.cashDrawerLog.aggregate({
-    where: { storeId },
+    where: physicalCashDrawerWhere(storeId),
     _sum: { amount: true },
   });
   // Task 12-c: Decimal running balance (was `Number(_sum) + amount` float).

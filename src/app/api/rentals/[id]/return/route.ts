@@ -14,7 +14,7 @@ import { getSessionFromRequest } from '@/lib/auth';
 // charge line fed a Decimal into a number-typed helper).
 import { toDec, round2 } from '@/lib/utils/financialMath';
 import { readJsonBody, bodyDoorRejected } from '@/lib/request-body';
-import { findActiveCashierShiftId } from '@/lib/active-shift';
+import { findActiveCashierShiftId, physicalCashDrawerWhere } from '@/lib/active-shift';
 
 export const dynamic = 'force-dynamic';
 
@@ -181,7 +181,7 @@ async function processRentalReturnHandler(...args: unknown[]): Promise<Response>
       const amountOwed = round2(amountOwedDec);
       // R6 remediation: SUM-derived drawer balance (concurrency-safe).
       const drawerAgg = await tx.cashDrawerLog.aggregate({
-        where: { storeId: rental.storeId },
+        where: physicalCashDrawerWhere(rental.storeId),
         _sum: { amount: true },
       });
       // Task 12-c: Decimal running balance.
@@ -257,7 +257,7 @@ async function processRentalReturnHandler(...args: unknown[]): Promise<Response>
     } else if (settlementDec.gt(0)) {
             // R6 remediation: SUM-derived drawer balance (concurrency-safe).
       const drawerAgg = await tx.cashDrawerLog.aggregate({
-        where: { storeId: rental.storeId },
+        where: physicalCashDrawerWhere(rental.storeId),
         _sum: { amount: true },
       });
       // Task 12-c: Decimal running balance.

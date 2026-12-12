@@ -157,7 +157,7 @@ async function createShiftHandler(...args: unknown[]): Promise<Response> {
     // the running balance from the SUM of all drawer amounts instead (same
     // aggregate pattern as src/app/api/transactions/route.ts R6 remediation).
     const drawerAgg = await tx.cashDrawerLog.aggregate({
-      where: { storeId },
+      where: physicalCashDrawerWhere(storeId),
       _sum: { amount: true },
     });
     const priorBalance = Number(drawerAgg._sum.amount ?? 0);

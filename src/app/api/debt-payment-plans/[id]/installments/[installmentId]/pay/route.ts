@@ -26,7 +26,7 @@ import { toNumber, recalculatePlanTotals, getPlanStatus, serializePlanRow, seria
 // in src/app/api/debt/route.ts.
 import { toDec, round2 } from '@/lib/utils/financialMath';
 import { readJsonBody, bodyDoorRejected } from '@/lib/request-body';
-import { findActiveCashierShiftId } from '@/lib/active-shift';
+import { findActiveCashierShiftId, physicalCashDrawerWhere } from '@/lib/active-shift';
 
 // Typed in-transaction conflict for the optimistic claims (count 0).
 // Caught in the handler → client-facing 400 (same pattern as
@@ -320,7 +320,7 @@ async function payInstallmentHandler(...args: unknown[]): Promise<Response> {
         // (same as src/app/api/transactions/route.ts R6 remediation). The
         // latest row's balance can be stale under concurrent drawer writes.
         const drawerAgg = await tx.cashDrawerLog.aggregate({
-          where: { storeId: plan.storeId },
+          where: physicalCashDrawerWhere(plan.storeId),
           _sum: { amount: true },
         });
         // Task 12-c: Decimal running balance (was `Number(_sum) + payAmount`).
