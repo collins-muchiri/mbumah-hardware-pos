@@ -193,6 +193,7 @@ const envSchema = z.object({
   MPESA_CALLBACK_USERNAME: z.string().optional(),
   MPESA_CALLBACK_PASSWORD: z.string().optional(),
   MPESA_CALLBACK_IPS: z.string().optional(),
+  MPESA_CALLBACK_TRUST_PROXY: z.string().optional(),
   APP_MODE: z.string().optional(),
 });
 
