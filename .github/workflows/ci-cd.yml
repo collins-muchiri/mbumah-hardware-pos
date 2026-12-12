@@ -170,6 +170,15 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # The Gitleaks Action's PR mode checks the PR commit range. This second
+      # scan explicitly walks every fetched ref and the repository history.
+      - name: Scan all repository refs and historical commits
+        run: |
+          docker run --rm \
+            -v "${GITHUB_WORKSPACE}:/repo" \
+            ghcr.io/gitleaks/gitleaks:v8.24.3 \
+            git --redact --exit-code 1 --log-opts="--all" /repo
+
       - name: Install dependencies
         # postinstall runs setup-prisma-provider.mjs + prisma generate, so the
         # local prisma/eslint/tsc binaries and generated client always exist.
