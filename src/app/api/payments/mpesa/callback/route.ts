@@ -34,6 +34,7 @@ import nodeCrypto from 'crypto';
 import { db, withImmutabilityBypass } from '@/lib/db';
 import { systemLog, withErrorBoundary } from '@/lib/logger';
 import { LogSeverity, LogComponent, PaymentStatus } from '@/lib/types';
+import { isMpesaTerminalStatus, mpesaCallbackClaimWhere } from '@/lib/mpesa-state';
 import { isRateLimited } from '@/lib/rate-limit';
 import { getClientIp } from '@/lib/security';
 import { readJsonBody, bodyDoorRejected } from '@/lib/request-body';
@@ -291,7 +292,7 @@ async function mpesaCallbackHandler(...args: unknown[]): Promise<Response> {
   // Idempotency gate (F6-3/F6-4)
   // A terminal transaction must never be re-processed - Daraja retries
   // aggressively and double delivery used to double-count the cash drawer.
-  if (mpesaTx.callbackReceived || mpesaTx.status === 'COMPLETED' || mpesaTx.status === 'FAILED') {
+  if (mpesaTx.callbackReceived || isMpesaTerminalStatus(mpesaTx.status)) {
     await systemLog({
       action: 'MPESA_CALLBACK_DUPLICATE',
       component: LogComponent.PAYMENT,
@@ -334,10 +335,10 @@ async function mpesaCallbackHandler(...args: unknown[]): Promise<Response> {
     let settled = true;
     try {
       await db.$transaction(async (tx) => {
-        // 1. Atomic claim: PENDING + no-callback-yet → PROCESSING. If count is 0
+        // 1. Atomic claim: PENDING/PROCESSING + no-callback-yet → PROCESSING. If count is 0
         //    a concurrent delivery won the race; do nothing further.
         const claimed = await tx.mpesaTransaction.updateMany({
-          where: { id: mpesaTx.id, status: 'PENDING', callbackReceived: false },
+          where: mpesaCallbackClaimWhere(mpesaTx.id),
           data: {
             status: 'PROCESSING',
             callbackReceived: true,
@@ -472,7 +473,7 @@ async function mpesaCallbackHandler(...args: unknown[]): Promise<Response> {
   try {
     await db.$transaction(async (tx) => {
       const claimed = await tx.mpesaTransaction.updateMany({
-        where: { id: mpesaTx.id, status: 'PENDING', callbackReceived: false },
+        where: mpesaCallbackClaimWhere(mpesaTx.id),
         data: {
           status: 'FAILED',
           callbackReceived: true,

@@ -15,6 +15,7 @@ import { db } from '@/lib/db';
 import { withErrorBoundary, systemLog } from '@/lib/logger';
 import { LogSeverity, LogComponent } from '@/lib/types';
 import { withSessionAuth } from '@/lib/auth';
+import { isMpesaTerminalStatus, mapDarajaResultCode } from '@/lib/mpesa-state';
 
 export const dynamic = 'force-dynamic';
 
@@ -82,8 +83,7 @@ async function statusHandler(...args: unknown[]): Promise<Response> {
   }
 
   // If the local status is already terminal, just return it.
-  const terminalStatuses = ['COMPLETED', 'FAILED', 'CANCELLED'];
-  if (terminalStatuses.includes(mpesaTxn.status)) {
+  if (isMpesaTerminalStatus(mpesaTxn.status)) {
     return Response.json({
       success: true,
       data: {
@@ -145,45 +145,24 @@ async function statusHandler(...args: unknown[]): Promise<Response> {
 
       const resultCode = json.ResultCode || '';
       const resultDesc = json.ResultDesc || '';
-      let nextStatus = mpesaTxn.status;
-      const mpesaReceiptNumber: string | null = null;
+      const providerStatus = mapDarajaResultCode(resultCode);
 
-      // 0 = success, 1032/1037 = timeouts/cancelled-by-user
-      if (resultCode === '0') {
-        nextStatus = 'COMPLETED';
-        // Daraja sometimes nests receipt inside ResultDesc, but the callback
-        // is the authoritative source for the receipt number. We leave it
-        // null here and rely on the callback to populate it.
-      } else if (resultCode === '1032' || resultCode === '1037') {
-        nextStatus = 'CANCELLED';
-      } else if (resultCode) {
-        nextStatus = 'FAILED';
-      }
-
-      if (
-        nextStatus !== mpesaTxn.status ||
-        resultCode !== mpesaTxn.resultCode
-      ) {
-        await db.mpesaTransaction.update({
-          where: { id: mpesaTxn.id },
-          data: {
-            status: nextStatus,
-            resultCode: resultCode || null,
-            resultDesc: resultDesc || null,
-            mpesaReceiptNumber,
-          },
-        });
-      }
-
+      // Daraja's query endpoint is observational. A query result is not the
+      // settlement event: successful STK queries do not reliably carry the
+      // receipt metadata required by the ledger, inventory and payment rows.
+      // Only the callback path may atomically settle/compensate those records.
       return Response.json({
         success: true,
         data: {
           checkoutRequestId,
           merchantRequestId: mpesaTxn.merchantRequestId,
-          status: nextStatus,
-          resultCode: resultCode || null,
-          resultDesc: resultDesc || null,
-          mpesaReceiptNumber,
+          status: mpesaTxn.status,
+          resultCode: mpesaTxn.resultCode || null,
+          resultDesc: mpesaTxn.resultDesc || null,
+          providerStatus,
+          providerResultCode: resultCode || null,
+          providerResultDesc: resultDesc || null,
+          mpesaReceiptNumber: mpesaTxn.mpesaReceiptNumber || null,
           amount: mpesaTxn.amount,
           phoneNumber: mpesaTxn.phoneNumber,
           source: 'daraja',
