@@ -20,8 +20,9 @@ describe('base-unit COGS persistence contract', () => {
 
   it('uses the original base-unit snapshot for partial-refund COGS and restocking', () => {
     const refunds = read('src/lib/sale-refund-service.ts');
-    expect(refunds).toContain('prorateBaseQuantity(item.baseQuantity, item.quantity, a.quantity)');
-    expect(refunds).toContain('originalItem?.baseQuantity != null');
+    expect(refunds).toContain('baseQuantityForRefund(');
+    expect(refunds).toContain('priorBaseQtyBySaleItemId.get(a.line.saleItemId) ?? 0');
+    expect(refunds).toContain('prorateBaseQuantity(');
     expect(refunds).toContain('calculateBaseQuantity(a.quantity, product.conversionFactor ?? 1)');
   });
 
