@@ -10,8 +10,8 @@
 //     MpesaTransaction had already been flipped COMPLETED *outside* the tx.
 //     Now: an atomic claim (`updateMany` on PENDING+callbackReceived=false)
 //     runs FIRST inside one $transaction; the drawer entry uses the seeded
-//     system user (see prisma/seed.ts) and is skipped - never fatal - when
-//     that user is absent; the pending journal is POSTED AS-IS (Dr M-Pesa
+//     physical cash drawer is not touched; the pending journal is POSTED
+//     AS-IS (Dr M-Pesa
 //     Account is the correct debit - the tender was M-Pesa). The old
 //     `journalEntryLine.updateMany` account rewrite (history rewriting of a
 //     posted ledger line) is REMOVED.
@@ -426,37 +426,10 @@ async function mpesaCallbackHandler(...args: unknown[]): Promise<Response> {
             data: { status: PaymentStatus.COMPLETED, reference: data.mpesaReceiptNumber },
           });
 
-          // 4. Cash-drawer log - uses the seeded `system` user (F6-3 FK fix).
-          //    Missing system user degrades to a skip + warning, NEVER a crash.
-          const systemUser = await tx.user.findUnique({
-            where: { id: 'system' },
-            select: { id: true },
-          });
-          if (systemUser) {
-            // Running balance derived from the SUM of this shift's signed
-            // amounts (R6 remediation) instead of a read-modify-write of the
-            // "latest" row, which loses updates under concurrency.
-            const agg = await tx.cashDrawerLog.aggregate({
-              where: { storeId: mpesaTx.storeId },
-              _sum: { amount: true },
-            });
-            const runningBalance = Number(agg._sum.amount ?? 0) + Number(mpesaTx.amount);
-            await tx.cashDrawerLog.create({
-              data: {
-                storeId: mpesaTx.storeId,
-                userId: 'system',
-                action: 'SALE',
-                amount: mpesaTx.amount,
-                balance: runningBalance,
-                notes: `M-Pesa payment received - ${data.mpesaReceiptNumber}`,
-              },
-            });
-          } else {
-            console.warn(
-              '[mpesa-callback] system user missing - cash drawer entry skipped (run prisma/seed.ts)'
-            );
-          }
-
+          // M-Pesa is an electronic tender, not physical till cash. Its
+          // receipt is recorded against the M-Pesa payment/clearing account
+          // and must never create a CashDrawerLog SALE movement.
+          
           // 5. Post the pending sale journal AS-IS (F6-3): the debit on the
           //    M-Pesa Account (1100) is the correct settlement account for an
           //    M-Pesa tender. The former journalEntryLine.updateMany rewrite

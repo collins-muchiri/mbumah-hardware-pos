@@ -11,6 +11,7 @@ import { withSessionAuth, getSessionFromRequest } from '@/lib/auth';
 // STRING - the GET summary reduce `sum + e.amount` STRING-CONCATENATED and
 // the POST balance mixed `Number(_sum) + amount` float dust into the ledger.
 import { toDec, round2 } from '@/lib/utils/financialMath';
+import { findActiveCashierShiftId } from '@/lib/active-shift';
 import { readJsonBody, bodyDoorRejected } from '@/lib/request-body';
 
 export const dynamic = 'force-dynamic';
@@ -237,10 +238,12 @@ async function createCashDrawerHandler(...args: unknown[]): Promise<Response> {
     }
     const newBalance = round2(newBalanceDec);
 
+    const activeShiftId = await findActiveCashierShiftId(db, storeId, userId);
     const logEntry = await db.cashDrawerLog.create({
     data: {
       storeId,
       userId,
+      shiftId: activeShiftId,
       action: eventType,
       amount: amountNum,
       balance: newBalance,
