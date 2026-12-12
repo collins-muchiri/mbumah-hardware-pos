@@ -107,6 +107,7 @@ model Store {
   receipts         Receipt[]
   suppliers        Supplier[]
   purchaseOrders   PurchaseOrder[]
+  goodsReceipts    GoodsReceipt[]
   stockTakes       StockTake[]
   expenses         Expense[]
   shifts           Shift[]
@@ -248,6 +249,7 @@ model User {
   stockTakesStarted       StockTake[]         @relation("StockTakeStartedBy")
   stockTakesClosed        StockTake[]         @relation("StockTakeClosedBy")
   receivedPOs             PurchaseOrder[]     @relation("POReceivedBy")
+  goodsReceiptsReceived   GoodsReceipt[]      @relation("GoodsReceiptReceivedBy")
   cancelledPOs            PurchaseOrder[]     @relation("POCancelledBy")
   // ── v3.4.0 relations ────────────────────────────────────────────────────
   createdDebtPaymentPlans DebtPaymentPlan[]   @relation("DebtPlanCreatedBy")
@@ -379,6 +381,7 @@ model Product {
   warehouseStocks    WarehouseStock[]
   rentals            EquipmentRental[]
   purchaseOrderItems PurchaseOrderItem[]
+  goodsReceiptLines  GoodsReceiptLine[]
   stockTakeLines     StockTakeLine[]
   invoiceItems       InvoiceItem[]
   deliveryNoteItems  DeliveryNoteItem[]
@@ -442,7 +445,8 @@ model StockMovement {
   productId    String
   movementType String // PURCHASE, SALE, ADJUSTMENT, TRANSFER, RETURN, RENTAL_OUT, RENTAL_RETURN
   quantity     Decimal // Positive for in, negative for out
-  referenceId  String? // Transaction ID, PO ID, etc.
+  referenceType String? // SALE, PURCHASE_ORDER, GOODS_RECEIPT, etc.
+  referenceId  String? // Transaction ID, PO ID, GoodsReceipt ID, etc.
   notes        String?
   performedBy  String? // User ID
   createdAt    DateTime @default(now())
@@ -1102,6 +1106,7 @@ model PurchaseOrder {
   store       Store               @relation(fields: [storeId], references: [id])
   supplier    Supplier            @relation(fields: [supplierId], references: [id])
   items       PurchaseOrderItem[]
+  goodsReceipts GoodsReceipt[]
   createdBy   User?               @relation("POCreatedBy", fields: [createdById], references: [id])
   approvedBy  User?               @relation("POApprovedBy", fields: [approvedById], references: [id])
   receivedBy  User?               @relation("POReceivedBy", fields: [receivedById], references: [id])
@@ -1134,10 +1139,56 @@ model PurchaseOrderItem {
 
   purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
   product       Product       @relation(fields: [productId], references: [id])
+  goodsReceiptLines GoodsReceiptLine[]
 
   @@index([purchaseOrderId])
   @@index([productId])
   @@map("purchase_order_items")
+}
+
+// GOODS RECEIPTS (GRNs) — immutable, tenant-scoped receipt batches.
+// A unique idempotency key makes a retried POST/PUT return the original receipt
+// rather than applying stock, WAC and accounting twice.
+model GoodsReceipt {
+  id              String   @id @default(cuid())
+  storeId         String
+  purchaseOrderId String
+  receivedById    String
+  idempotencyKey  String
+  requestHash     String
+  receivedAt      DateTime @default(now())
+  grossAmount     Decimal  @default(0)
+  notes           String?
+  createdAt       DateTime @default(now())
+
+  store        Store         @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  receivedBy   User          @relation("GoodsReceiptReceivedBy", fields: [receivedById], references: [id], onDelete: Restrict)
+  lines        GoodsReceiptLine[]
+
+  @@unique([storeId, idempotencyKey])
+  @@index([purchaseOrderId, receivedAt])
+  @@index([receivedById])
+  @@map("goods_receipts")
+}
+
+model GoodsReceiptLine {
+  id                  String   @id @default(cuid())
+  goodsReceiptId      String
+  purchaseOrderItemId String
+  productId           String
+  quantityReceived    Decimal
+  unitCost            Decimal
+  totalCost           Decimal
+
+  goodsReceipt      GoodsReceipt      @relation(fields: [goodsReceiptId], references: [id], onDelete: Cascade)
+  purchaseOrderItem PurchaseOrderItem @relation(fields: [purchaseOrderItemId], references: [id], onDelete: Restrict)
+  product           Product           @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([goodsReceiptId, purchaseOrderItemId])
+  @@index([purchaseOrderItemId])
+  @@index([productId])
+  @@map("goods_receipt_lines")
 }
 
 // EXPENSES
