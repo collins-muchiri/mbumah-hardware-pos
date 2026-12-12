@@ -119,9 +119,27 @@ app.post('/mpesa/c2b/v1/simulate', (req, res) => {
   });
 });
 
-// Get all STK requests (for debugging)
+// Redact the bearer callback token from every diagnostic surface.
+function redactCallbackUrl(rawUrl) {
+  try {
+    const url = new URL(rawUrl);
+    if (url.searchParams.has('callbackToken')) {
+      url.searchParams.set('callbackToken', '[REDACTED]');
+    }
+    return url.toString();
+  } catch {
+    return '[invalid callback URL]';
+  }
+}
+
+// Get all STK requests (for debugging); never expose callback credentials.
 app.get('/debug/requests', (req, res) => {
-  res.json(Array.from(stkRequests.values()));
+  res.json(
+    Array.from(stkRequests.values()).map((request) => ({
+      ...request,
+      callBackURL: redactCallbackUrl(request.callBackURL)
+    }))
+  );
 });
 
 // Manually trigger success callback for a specific request
@@ -172,7 +190,7 @@ async function simulateCallback(checkoutRequestId, forceSuccess = true) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(callbackPayload)
       });
-      console.log(`Callback sent to ${request.callBackURL}, status: ${response.status}`);
+      console.log(`Callback sent to ${redactCallbackUrl(request.callBackURL)}, status: ${response.status}`);
     } catch (error) {
       console.error(`Callback failed for ${checkoutRequestId}:`, error.message);
     }

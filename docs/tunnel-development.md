@@ -34,11 +34,13 @@ One environment variable does it all:
 ```env
 MPESA_ENVIRONMENT=sandbox
 MPESA_CALLBACK_URL=https://example.ngrok-free.app/api/payments/mpesa/callback
+MPESA_CALLBACK_TOKEN=<random-64-character-hex-secret>
 ```
 
 Rules:
 
 - Always the **root** callback path; there is exactly one callback endpoint for the whole organization (`/api/payments/mpesa/callback`, a public, CSRF-exempt, rate-limited webhook).
+- Set a unique `MPESA_CALLBACK_TOKEN` (at least 32 characters) in the server secret store. The STK request appends it as `callbackToken`, and the webhook compares it in constant time. Redact `callbackToken` from proxy/access logs. Do not rely on Basic Authorization or client-supplied `x-forwarded-for` as callback authentication.
 - **No per-branch callback URLs**: the callback resolves the store from the transaction. Daraja returns the `CheckoutRequestID` created by the STK Push; the handler looks up the pending `MpesaTransaction` row (which already carries the sale's `storeId`) and applies the result there. Adding a branch never touches the Daraja portal.
 - Register the same URL in the Daraja portal (or let the STK push's `CallBackURL` parameter carry it, which is what `MPESA_CALLBACK_URL` feeds).
 
@@ -54,7 +56,7 @@ The flow for any branch:
 ## Idempotency notes
 
 - **Retried callbacks are safe**: the atomic claim on `PENDING` + `callbackReceived=false` rows and the receipt unique constraint mean Safaricom can retry freely; replays return 200 without re-applying anything.
-- **Tunnel restarts are safe**: a callback that arrives while the tunnel is down is lost to Safaricom, but the pending transaction can be settled by the STK query polling path (the app polls Daraja's query API on a backoff schedule for queued requests), or re-initiated: the client-generated idempotency key on the sale prevents double-posting.
+- **Tunnel restarts require reconciliation**: the status endpoint may query Daraja and report a provisional provider result, but it does not settle the local sale. The callback is the authoritative path because it carries the receipt metadata used by payment, stock and journal settlement. If that callback is lost, the payments sweeper flags the still-pending sale for provider verification and manual reconciliation. Do not retry the payment or treat a provider query alone as a posted sale.
 - **Rate limiting**: the callback endpoint applies its own webhook rate limit per source IP; when testing behind one tunnel IP with many pushes, expect `429` with `Retry-After` if you hammer it.
 - **Mock vs sandbox**: flat mock-shaped callback bodies are only accepted when `MOCK_CALLBACKS_ENABLED=true`; real Daraja sandbox payloads use the nested format and need no extra flag.
 

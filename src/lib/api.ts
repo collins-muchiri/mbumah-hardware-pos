@@ -1267,6 +1267,10 @@ export interface MpesaStkStatus {
   mpesaReceiptNumber: string | null;
   amount: number;
   phoneNumber: string | null;
+  /** Provisional provider query result; it does not imply local settlement. */
+  providerStatus?: string | null;
+  providerResultCode?: string | null;
+  providerResultDesc?: string | null;
   source: 'local' | 'daraja';
 }
 

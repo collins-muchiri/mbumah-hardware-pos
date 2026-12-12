@@ -13,6 +13,7 @@
 import { db } from '@/lib/db';
 import { systemLog } from '@/lib/logger';
 import { LogSeverity, LogComponent } from '@/lib/types';
+import { buildMpesaCallbackUrl } from '@/lib/mpesa-callback-security';
 
 export interface StkPushRequest {
   phone: string;
@@ -86,13 +87,14 @@ async function darajaStkPush(params: {
   amount: number;
   accountReference: string;
   transactionDesc: string;
+  callbackUrl: string;
 }): Promise<{
   checkoutRequestId: string;
   merchantRequestId: string;
   responseCode: string;
   responseDescription: string;
 }> {
-  const { isProduction, shortcode, passkey, consumerKey, consumerSecret, phone, amount, accountReference, transactionDesc } = params;
+  const { isProduction, shortcode, passkey, consumerKey, consumerSecret, phone, amount, accountReference, transactionDesc, callbackUrl } = params;
   const baseUrl = isProduction ? 'https://api.safaricom.co.ke' : 'https://sandbox.safaricom.co.ke';
   const url = `${baseUrl}/mpesa/stkpush/v1/processrequest`;
   const timestamp = darajaTimestamp(new Date());
@@ -108,7 +110,7 @@ async function darajaStkPush(params: {
     PartyA: phone,
     PartyB: shortcode,
     PhoneNumber: phone,
-    CallBackURL: `${process.env.MPESA_CALLBACK_URL || 'https://example.com/api/payments/mpesa/callback'}`,
+    CallBackURL: callbackUrl,
     AccountReference: accountReference.slice(0, 12),
     TransactionDesc: transactionDesc.slice(0, 13),
   };
@@ -175,6 +177,19 @@ export async function initiateStkPush(req: StkPushRequest): Promise<StkPushResul
   const isProduction = process.env.NODE_ENV === 'production';
   const darajaConfigured = Boolean(consumerKey && consumerSecret && shortcode && passkey);
 
+  // A live gateway call must never proceed without a callback URL protected by
+  // a random per-environment bearer token. Keep this outside the catch below:
+  // missing callback security is a configuration error, not a reason to fall
+  // back to a simulated payment.
+  const explicitMockMode =
+    process.env.MPESA_ENVIRONMENT === 'mock' || process.env.APP_MODE === 'local-offline';
+  if (process.env.NODE_ENV === 'production' && !darajaConfigured && !explicitMockMode) {
+    throw new Error('Production M-Pesa credentials are incomplete; refusing simulated payment fallback.');
+  }
+  const callbackUrl = darajaConfigured
+    ? buildMpesaCallbackUrl(process.env.MPESA_CALLBACK_URL || '', process.env.MPESA_CALLBACK_TOKEN || '')
+    : '';
+
   // REAL DARAJA PATH
   if (darajaConfigured) {
     try {
@@ -188,6 +203,7 @@ export async function initiateStkPush(req: StkPushRequest): Promise<StkPushResul
         amount,
         accountReference,
         transactionDesc,
+        callbackUrl,
       });
 
       if (mpesaTransaction) {
