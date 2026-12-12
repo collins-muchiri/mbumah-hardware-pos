@@ -3272,9 +3272,18 @@ export const purchaseOrdersApi = {
     });
   },
 
-  receiveItems: async (id: string, receivedItems: { itemId: string; receivedQty: number }[], receivedById?: string) => {
+  receiveItems: async (
+    id: string,
+    receivedItems: { itemId: string; receivedQty: number }[],
+    idempotencyKey: string,
+    receivedById?: string,
+  ) => {
+    if (!idempotencyKey || idempotencyKey.length < 16) {
+      throw new Error('A receipt idempotency key is required.');
+    }
     return request<PurchaseOrderListItem>(`/purchase-orders/${id}`, {
       method: 'PUT',
+      headers: { 'Idempotency-Key': idempotencyKey },
       body: JSON.stringify({ action: 'receive', receivedItems, receivedById }),
     });
   },
