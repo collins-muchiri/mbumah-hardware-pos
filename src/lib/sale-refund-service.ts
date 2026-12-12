@@ -149,6 +149,35 @@ export interface RefundAllocation {
   exhaustsLine: boolean;
 }
 
+/**
+ * Resolve exact base units for a refund tranche. Partial tranches are prorated
+ * from the original snapshot; the final tranche takes the residual so
+ * four-decimal rounding cannot leave stock or COGS stranded.
+ */
+function baseQuantityForRefund(
+  originalItem: SaleItemLike | undefined,
+  allocation: RefundAllocation,
+  previouslyRefundedBaseQuantity: number,
+): number | null {
+  if (!originalItem || originalItem.baseQuantity == null) return null;
+  if (allocation.exhaustsLine) {
+    const remaining = toDec(originalItem.baseQuantity)
+      .minus(toDec(previouslyRefundedBaseQuantity));
+    if (remaining.lt(0)) {
+      throw new RefundError('NOT_REFUNDABLE', {
+        reason: 'refunded_base_quantity_exceeds_original_snapshot',
+        saleItemId: originalItem.id,
+      });
+    }
+    return remaining.toDecimalPlaces(4, Decimal.ROUND_HALF_UP).toNumber();
+  }
+  return prorateBaseQuantity(
+    originalItem.baseQuantity,
+    originalItem.quantity,
+    allocation.quantity,
+  );
+}
+
 const toNum = (v: number | Decimal): number => toDec(v).toNumber();
 
 /**
@@ -533,10 +562,11 @@ export async function applySaleRefund(
     // 2. The refund chain - exact per-line prior refunds.
     const priorRefunds = await tx.salesTransaction.findMany({
       where: { refundedTransactionId: original.id },
-      select: { items: { select: { refundedSaleItemId: true, quantity: true, lineTotal: true } } },
+      select: { items: { select: { refundedSaleItemId: true, quantity: true, lineTotal: true, baseQuantity: true } } },
     });
     const priorQtyBySaleItemId = new Map<string, number>();
     const priorGrossBySaleItemId = new Map<string, number>();
+    const priorBaseQtyBySaleItemId = new Map<string, number>();
     let priorTotal = new Decimal(0);
     for (const refund of priorRefunds) {
       for (const item of refund.items) {
@@ -549,6 +579,12 @@ export async function applySaleRefund(
           item.refundedSaleItemId,
           (priorGrossBySaleItemId.get(item.refundedSaleItemId) ?? 0) + toNum(item.lineTotal),
         );
+        if (item.baseQuantity != null) {
+          priorBaseQtyBySaleItemId.set(
+            item.refundedSaleItemId,
+            (priorBaseQtyBySaleItemId.get(item.refundedSaleItemId) ?? 0) + toNum(item.baseQuantity),
+          );
+        }
       }
       priorTotal = priorTotal.plus(toDec(refund.items.reduce<Decimal>(
         (s, i) => s.plus(toDec(i.lineTotal)),
@@ -593,9 +629,11 @@ export async function applySaleRefund(
       .reduce<Decimal>((s, a) => {
         const item = itemCostById.get(a.line.saleItemId);
         const cost = item ? toDec(item.costPrice) : new Decimal(0);
-        const baseQuantity = item?.baseQuantity != null
-          ? prorateBaseQuantity(item.baseQuantity, item.quantity, a.quantity)
-          : a.quantity;
+        const baseQuantity = baseQuantityForRefund(
+          item,
+          a,
+          priorBaseQtyBySaleItemId.get(a.line.saleItemId) ?? 0,
+        ) ?? a.quantity;
         return s.plus(cost.mul(toDec(baseQuantity)));
       }, new Decimal(0))
       .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
@@ -636,10 +674,11 @@ export async function applySaleRefund(
                 quantity: a.quantity,
                 // Preserve the original sale's conversion snapshot for the
                 // refund line; never derive it from a later product setting.
-                baseQuantity:
-                  item?.baseQuantity != null
-                    ? prorateBaseQuantity(item.baseQuantity, item.quantity, a.quantity)
-                    : null,
+                baseQuantity: baseQuantityForRefund(
+                  item,
+                  a,
+                  priorBaseQtyBySaleItemId.get(a.line.saleItemId) ?? 0,
+                ),
                 unitType: a.line.unitType,
                 pricePerUnit: item ? item.pricePerUnit : 0,
                 costPrice: item ? item.costPrice : 0,
@@ -671,9 +710,11 @@ export async function applySaleRefund(
         const product = await tx.product.findUnique({ where: { id: a.line.productId } });
         if (!product) continue;
         const originalItem = itemCostById.get(a.line.saleItemId);
-        const baseUnits = originalItem?.baseQuantity != null
-          ? prorateBaseQuantity(originalItem.baseQuantity, originalItem.quantity, a.quantity)
-          : calculateBaseQuantity(a.quantity, product.conversionFactor ?? 1);
+        const baseUnits = baseQuantityForRefund(
+          originalItem,
+          a,
+          priorBaseQtyBySaleItemId.get(a.line.saleItemId) ?? 0,
+        ) ?? calculateBaseQuantity(a.quantity, product.conversionFactor ?? 1);
         if (baseUnits === 0) continue;
         await tx.product.update({
           where: { id: product.id },
