@@ -1,6 +1,7 @@
+import Decimal from 'decimal.js';
 import { toDec, round2 } from '@/lib/utils/financialMath';
 
-type CashAmount = number | string | { toString(): string } | null | undefined;
+type CashAmount = number | string | Decimal | null | undefined;
 
 export interface ShiftCashTotals {
   salesCash: number;
