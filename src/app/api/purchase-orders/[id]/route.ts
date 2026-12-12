@@ -64,10 +64,6 @@ async function getPurchaseOrderHandler(
       createdBy: { select: { id: true, name: true } },
       approvedBy: { select: { id: true, name: true } },
       receivedBy: { select: { id: true, name: true } },
-      goodsReceipts: {
-        include: { lines: true },
-        orderBy: { receivedAt: 'desc' },
-      },
       cancelledBy: { select: { id: true, name: true } },
       // v2.259.0 THE BRANCH'S DOOR — the order's own store rides the
       // detail wire (additive + optional): the birth strip's door speaks
