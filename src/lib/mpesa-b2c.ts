@@ -195,7 +195,7 @@ export async function initiatePayrollB2C(req: PayrollB2CRequest): Promise<Payrol
   });
   if (existing) {
     return {
-      mode: existing.status === 'COMPLETED' ? 'mock' : 'daraja',
+      mode: existing.merchantRequestId?.startsWith('mock-') || existing.mpesaReceiptNumber?.startsWith('SIM') ? 'mock' : 'daraja',
       mpesaTransactionId: existing.id,
       conversationId: existing.checkoutRequestId || '',
       providerConversationId: existing.merchantRequestId || null,

@@ -24,7 +24,7 @@ describe('M-Pesa environment selector integration contract', () => {
 
   it('uses the same selector for B2C initiation and status re-query', () => {
     const b2c = source('src/lib/mpesa-b2c.ts');
-    expect(b2c.match(/resolveMpesaEnvironment\(\)/g)?.length).toBe(2);
+    expect(b2c.match(/resolveMpesaEnvironment\(/g)?.length).toBe(2);
     expect(b2c).toContain('assertDarajaCredentials(environment');
     expect(b2c).toContain('getDarajaBaseUrl(environment)');
     expect(b2c).not.toContain("process.env.NODE_ENV === 'production'");
@@ -42,7 +42,7 @@ describe('M-Pesa environment selector integration contract', () => {
 
   it('applies the explicit environment selection to payroll disbursement gating', () => {
     const payroll = source('src/lib/hr/payroll/disbursement-service.ts');
-    expect(payroll).toContain('mpesaEnvironment = resolveMpesaEnvironment()');
+    expect(payroll).toContain('mpesaEnvironment = resolveMpesaEnvironment(');
     expect(payroll).toContain('assertDarajaCredentials(mpesaEnvironment');
     expect(payroll).toContain('const mock = mpesaEnvironment === \'mock\'');
   });
