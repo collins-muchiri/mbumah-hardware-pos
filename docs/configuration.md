@@ -29,8 +29,9 @@ For serverless PostgreSQL providers, also set `DIRECT_DATABASE_URL` (or `DIRECT_
 | `MPESA_SHORTCODE` | No | Business shortcode (default: `174379`) |
 | `MPESA_ENVIRONMENT` | No | `sandbox` or `production` |
 | `MPESA_CALLBACK_URL` | Yes | Public callback URL for STK Push |
+| `MPESA_CALLBACK_TOKEN` | Yes for real Daraja | Random secret (at least 32 characters), appended to the callback URL and compared in constant time |
 
-Sandbox and production credentials are isolated by `MPESA_ENVIRONMENT`; production credentials are rejected against the sandbox endpoint and vice versa. For local development and callback testing, see [Troubleshooting and FAQ](troubleshooting-and-faq.md).
+Configure `MPESA_CALLBACK_TOKEN` for every real Daraja environment. It must be a randomly generated value of at least 32 characters (for example, `openssl rand -hex 32`), kept in the deployment secret store and unique per environment. The token is appended to the STK callback URL as `callbackToken`; the callback endpoint rejects missing or invalid tokens. Redact this query parameter from proxy/access logs. Basic Authorization headers and client-supplied forwarding headers are not accepted as callback authentication. For local development and callback testing, see [Troubleshooting and FAQ](troubleshooting-and-faq.md).
 
 ## Optional services
 

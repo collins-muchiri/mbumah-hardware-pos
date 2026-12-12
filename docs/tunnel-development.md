@@ -34,11 +34,13 @@ One environment variable does it all:
 ```env
 MPESA_ENVIRONMENT=sandbox
 MPESA_CALLBACK_URL=https://example.ngrok-free.app/api/payments/mpesa/callback
+MPESA_CALLBACK_TOKEN=<random-64-character-hex-secret>
 ```
 
 Rules:
 
 - Always the **root** callback path; there is exactly one callback endpoint for the whole organization (`/api/payments/mpesa/callback`, a public, CSRF-exempt, rate-limited webhook).
+- Set a unique `MPESA_CALLBACK_TOKEN` (at least 32 characters) in the server secret store. The STK request appends it as `callbackToken`, and the webhook compares it in constant time. Redact `callbackToken` from proxy/access logs. Do not rely on Basic Authorization or client-supplied `x-forwarded-for` as callback authentication.
 - **No per-branch callback URLs**: the callback resolves the store from the transaction. Daraja returns the `CheckoutRequestID` created by the STK Push; the handler looks up the pending `MpesaTransaction` row (which already carries the sale's `storeId`) and applies the result there. Adding a branch never touches the Daraja portal.
 - Register the same URL in the Daraja portal (or let the STK push's `CallBackURL` parameter carry it, which is what `MPESA_CALLBACK_URL` feeds).
 
