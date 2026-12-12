@@ -270,7 +270,49 @@ async function mpesaCallbackHandler(...args: unknown[]): Promise<Response> {
   // Idempotency gate (F6-3/F6-4)
   // A terminal transaction must never be re-processed - Daraja retries
   // aggressively and double delivery used to double-count the cash drawer.
-  if (mpesaTx.callbackReceived || ['COMPLETED', 'FAILED', 'CANCELLED'].includes(mpesaTx.status)) {
+  // A callback may arrive after the stale-payment sweeper has already
+  // marked the transaction CANCELLED. A late success is not safe to settle
+  // automatically: the sale may already have been treated as failed, so
+  // retain it for manual reconciliation. A late failure is allowed through
+  // to the guarded compensation path below so stock and the pending journal
+  // can still be reversed exactly once.
+  if (mpesaTx.status === 'CANCELLED' && !mpesaTx.callbackReceived && isSuccess) {
+    const queued = await db.mpesaTransaction.updateMany({
+      where: { id: mpesaTx.id, status: 'CANCELLED', callbackReceived: false },
+      data: {
+        status: 'PROCESSING',
+        callbackReceived: true,
+        resultCode: data.resultCode,
+        resultDesc: `LATE_CALLBACK_REQUIRES_RECONCILIATION: ${data.resultDesc}`,
+        mpesaReceiptNumber: data.mpesaReceiptNumber || null,
+      },
+    });
+    if (queued.count > 0) {
+      await systemLog({
+        action: 'MPESA_LATE_SUCCESS_REQUIRES_RECONCILIATION',
+        component: LogComponent.PAYMENT,
+        severity: LogSeverity.ERROR,
+        message: `Late successful M-Pesa callback for previously cancelled ${data.checkoutRequestId}; manual reconciliation required, no automatic settlement was performed.`,
+        storeId: mpesaTx.storeId,
+        metadata: {
+          checkoutRequestId: data.checkoutRequestId,
+          transactionId: mpesaTx.transactionId,
+          receipt: data.mpesaReceiptNumber,
+          amount: data.amount,
+        },
+      });
+    }
+    return Response.json({
+      success: true,
+      message: 'Late successful callback queued for reconciliation; not automatically settled.',
+    });
+  }
+
+  if (
+    mpesaTx.callbackReceived ||
+    ['COMPLETED', 'FAILED'].includes(mpesaTx.status) ||
+    (mpesaTx.status === 'CANCELLED' && data.resultCode === '0')
+  ) {
     await systemLog({
       action: 'MPESA_CALLBACK_DUPLICATE',
       component: LogComponent.PAYMENT,
@@ -479,7 +521,7 @@ async function mpesaCallbackHandler(...args: unknown[]): Promise<Response> {
   try {
     await db.$transaction(async (tx) => {
       const claimed = await tx.mpesaTransaction.updateMany({
-        where: { id: mpesaTx.id, status: { in: ['PENDING', 'PROCESSING'] }, callbackReceived: false },
+        where: { id: mpesaTx.id, status: { in: ['PENDING', 'PROCESSING', 'CANCELLED'] }, callbackReceived: false },
         data: {
           status: 'FAILED',
           callbackReceived: true,
