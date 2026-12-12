@@ -31,7 +31,7 @@ describe('M-Pesa settlement lifecycle source contracts', () => {
 
   it('late failed callbacks after sweeper cancellation can still reach guarded compensation', () => {
     expect(CALLBACK).toContain("status: { in: ['PENDING', 'PROCESSING', 'CANCELLED'] }, callbackReceived: false");
-    expect(CALLBACK).toContain('SALE_CANCELLED');
+    expect(CALLBACK).toContain("movementType: 'ADJUSTMENT'");
   });
 
   it('the status query reports provider state but does not complete or fail the local payment', () => {
