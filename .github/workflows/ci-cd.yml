@@ -177,7 +177,19 @@ jobs:
           docker run --rm \
             -v "${GITHUB_WORKSPACE}:/repo" \
             ghcr.io/gitleaks/gitleaks:v8.24.3 \
-            git --redact --exit-code 1 --log-opts="--all" /repo
+            git --redact --exit-code 1 \
+              --report-format sarif \
+              --report-path /repo/gitleaks-full-history.sarif \
+              --log-opts="--all" /repo
+
+      - name: Upload full-history Gitleaks report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitleaks-full-history-${{ github.sha }}
+          path: gitleaks-full-history.sarif
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Install dependencies
         # postinstall runs setup-prisma-provider.mjs + prisma generate, so the
