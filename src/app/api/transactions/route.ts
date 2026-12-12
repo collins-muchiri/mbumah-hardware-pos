@@ -867,14 +867,6 @@ async function createTransactionInner(
     const safeDisc  = Math.min(100, Math.max(0, parseFloat(String(item.discountPercent || 0)) || 0));
     // v2.8.0: admin-controlled VAT rate wins over the product snapshot.
     const safeTax   = adminVatRate;
-    // Product.costPrice is WAC per BASE unit, while the sale line quantity is
-    // in the SELLING unit. Freeze the matching base quantity on this sale row.
-    // Use the same four-decimal HALF_UP conversion as the stock decrement.
-    const conversionFactor = product ? Number(product.conversionFactor) : 1;
-    const baseQuantity = item.isRentalItem
-      ? null
-      : calculateBaseQuantity(safeQty, conversionFactor);
-
     if (Number.isNaN(safePrice) || safePrice < 0) {
       throw new CheckoutInputError(`items[${index}].pricePerUnit: Invalid value "${item.pricePerUnit}" - expected a non-negative number.`);
     }
@@ -887,6 +879,14 @@ async function createTransactionInner(
     if (Number.isNaN(safeTax) || safeTax < 0 || safeTax > 100) {
       throw new CheckoutInputError(`items[${index}].taxRate: Invalid value "${item.taxRate}" - expected a number between 0 and 100.`);
     }
+
+    // Product.costPrice is WAC per BASE unit, while the sale line quantity is
+    // in the SELLING unit. Freeze the matching base quantity on this sale row.
+    // Use the same four-decimal HALF_UP conversion as the stock decrement.
+    const conversionFactor = product ? Number(product.conversionFactor) : 1;
+    const baseQuantity = item.isRentalItem
+      ? null
+      : calculateBaseQuantity(safeQty, conversionFactor);
 
     const calc = calculateLineTotal(safePrice, safeQty, safeDisc, safeTax);
     subtotalAcc = subtotalAcc.plus(toDec(calc.subtotal));
