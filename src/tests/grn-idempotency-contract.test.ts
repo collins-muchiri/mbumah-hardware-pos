@@ -57,15 +57,20 @@ describe('goods receipt idempotency and audit trail contract', () => {
     const poScreen = read('src/app/(shell)/tabs/purchase-orders-tab.tsx');
     const supplierScreen = read('src/app/(shell)/tabs/suppliers-tab.tsx');
     expect(api).toContain("'Idempotency-Key': idempotencyKey");
-    expect(poScreen).toContain('getReceiveIdempotencyKey()');
-    expect(poScreen).toContain('const key = stored || crypto.randomUUID()');
-    expect(poScreen).toContain('window.sessionStorage.setItem(receiveIdempotencyStorageKey, key)');
-    expect(poScreen).toContain('window.sessionStorage.getItem(receiveIdempotencyStorageKey)');
+    const storageHelper = read('src/lib/grn-idempotency.ts');
+    expect(storageHelper).toContain('export function buildPendingGrnAttempt(');
+    expect(storageHelper).toContain('export function restorePendingGrnQuantities(');
+    expect(poScreen).toContain('getReceiveIdempotencyKey(receivedItems)');
+    expect(poScreen).toContain('buildPendingGrnAttempt(stored, receivedItems');
+    expect(poScreen).toContain('window.sessionStorage.setItem(receiveIdempotencyStorageKey, JSON.stringify(attempt))');
+    expect(poScreen).toContain('parsePendingGrnAttempt(window.sessionStorage.getItem(receiveIdempotencyStorageKey))');
+    expect(poScreen).toContain('restorePendingGrnQuantities(');
     expect(poScreen).toContain('clearReceiveIdempotencyKey()');
-    expect(supplierScreen).toContain('getReceiveIdempotencyKey()');
-    expect(supplierScreen).toContain('const key = stored || crypto.randomUUID()');
-    expect(supplierScreen).toContain('window.sessionStorage.setItem(receiveIdempotencyStorageKey, key)');
-    expect(supplierScreen).toContain('window.sessionStorage.getItem(receiveIdempotencyStorageKey)');
+    expect(supplierScreen).toContain('getReceiveIdempotencyKey(receivedItems)');
+    expect(supplierScreen).toContain('buildPendingGrnAttempt(stored, receivedItems');
+    expect(supplierScreen).toContain('window.sessionStorage.setItem(receiveIdempotencyStorageKey, JSON.stringify(attempt))');
+    expect(supplierScreen).toContain('parsePendingGrnAttempt(window.sessionStorage.getItem(receiveIdempotencyStorageKey))');
+    expect(supplierScreen).toContain('restorePendingGrnQuantities(');
     expect(supplierScreen).toContain('receiveMutation.mutate(idempotencyKey)');
   });
 
