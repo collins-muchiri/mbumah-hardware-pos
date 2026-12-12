@@ -52,6 +52,7 @@
 import Decimal from 'decimal.js';
 import { KES } from '@/lib/money';
 import { toDec, round2 } from '@/lib/utils/financialMath';
+import { calculateBaseQuantity, prorateBaseQuantity, remainingBaseQuantity } from '@/lib/base-unit-cogs';
 import { calculateEarnedPoints } from '@/lib/loyalty-utils';
 import { generateReceiptNumber } from '@/lib/helpers';
 import { withSequenceRetry, isP2002 } from '@/lib/sequence';
@@ -101,8 +102,11 @@ export interface SaleItemLike {
   productId: string;
   productName: string;
   quantity: number | Decimal;
+  /** Immutable BASE-unit quantity snapshot; null for pre-migration rows. */
+  baseQuantity?: number | Decimal | null;
   unitType: string;
   pricePerUnit: number | Decimal;
+  /** Weighted-average cost per BASE unit captured at sale time. */
   costPrice: number | Decimal;
   discountPercent: number | Decimal;
   taxRate: number | Decimal;
@@ -143,6 +147,37 @@ export interface RefundAllocation {
   refundGross: number;
   /** True when this tranche exhausts the line's refundable value. */
   exhaustsLine: boolean;
+}
+
+/**
+ * Resolve exact base units for a refund tranche. Partial tranches are prorated
+ * from the original snapshot; the final tranche takes the residual so
+ * four-decimal rounding cannot leave stock or COGS stranded.
+ */
+function baseQuantityForRefund(
+  originalItem: SaleItemLike | undefined,
+  allocation: RefundAllocation,
+  previouslyRefundedBaseQuantity: number,
+): number | null {
+  if (!originalItem || originalItem.baseQuantity == null) return null;
+  if (allocation.exhaustsLine) {
+    try {
+      return remainingBaseQuantity(
+        originalItem.baseQuantity,
+        previouslyRefundedBaseQuantity,
+      );
+    } catch {
+      throw new RefundError('NOT_REFUNDABLE', {
+        reason: 'refunded_base_quantity_exceeds_original_snapshot',
+        saleItemId: originalItem.id,
+      });
+    }
+  }
+  return prorateBaseQuantity(
+    originalItem.baseQuantity,
+    originalItem.quantity,
+    allocation.quantity,
+  );
 }
 
 const toNum = (v: number | Decimal): number => toDec(v).toNumber();
@@ -529,10 +564,11 @@ export async function applySaleRefund(
     // 2. The refund chain - exact per-line prior refunds.
     const priorRefunds = await tx.salesTransaction.findMany({
       where: { refundedTransactionId: original.id },
-      select: { items: { select: { refundedSaleItemId: true, quantity: true, lineTotal: true } } },
+      select: { items: { select: { refundedSaleItemId: true, quantity: true, lineTotal: true, baseQuantity: true } } },
     });
     const priorQtyBySaleItemId = new Map<string, number>();
     const priorGrossBySaleItemId = new Map<string, number>();
+    const priorBaseQtyBySaleItemId = new Map<string, number>();
     let priorTotal = new Decimal(0);
     for (const refund of priorRefunds) {
       for (const item of refund.items) {
@@ -545,6 +581,12 @@ export async function applySaleRefund(
           item.refundedSaleItemId,
           (priorGrossBySaleItemId.get(item.refundedSaleItemId) ?? 0) + toNum(item.lineTotal),
         );
+        if (item.baseQuantity != null) {
+          priorBaseQtyBySaleItemId.set(
+            item.refundedSaleItemId,
+            (priorBaseQtyBySaleItemId.get(item.refundedSaleItemId) ?? 0) + toNum(item.baseQuantity),
+          );
+        }
       }
       priorTotal = priorTotal.plus(toDec(refund.items.reduce<Decimal>(
         (s, i) => s.plus(toDec(i.lineTotal)),
@@ -579,15 +621,22 @@ export async function applySaleRefund(
       taxAmount: original.taxAmount,
       totalAmount: original.totalAmount,
     });
-    // COGS uses the ORIGINAL line's costPrice snapshot × refunded qty
-    // (selling units, mirroring checkout's cogsAmount accumulation).
+    // Refund COGS reverses the original base-unit cost snapshot. Legacy rows
+    // without baseQuantity retain the historical selling-unit fallback; the
+    // migration intentionally does not guess at factors from current product
+    // settings, which may differ from the values at the original sale.
     const itemCostById = new Map(original.items.map((i) => [i.id, i]));
     const cogsAmount = allocations
       .filter((a) => !a.line.isRentalItem)
       .reduce<Decimal>((s, a) => {
         const item = itemCostById.get(a.line.saleItemId);
         const cost = item ? toDec(item.costPrice) : new Decimal(0);
-        return s.plus(cost.mul(toDec(a.quantity)));
+        const baseQuantity = baseQuantityForRefund(
+          item,
+          a,
+          priorBaseQtyBySaleItemId.get(a.line.saleItemId) ?? 0,
+        ) ?? a.quantity;
+        return s.plus(cost.mul(toDec(baseQuantity)));
       }, new Decimal(0))
       .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
       .toNumber();
@@ -625,6 +674,13 @@ export async function applySaleRefund(
                 productId: a.line.productId,
                 productName: a.line.productName,
                 quantity: a.quantity,
+                // Preserve the original sale's conversion snapshot for the
+                // refund line; never derive it from a later product setting.
+                baseQuantity: baseQuantityForRefund(
+                  item,
+                  a,
+                  priorBaseQtyBySaleItemId.get(a.line.saleItemId) ?? 0,
+                ),
                 unitType: a.line.unitType,
                 pricePerUnit: item ? item.pricePerUnit : 0,
                 costPrice: item ? item.costPrice : 0,
@@ -655,11 +711,12 @@ export async function applySaleRefund(
         if (a.line.isRentalItem) continue;
         const product = await tx.product.findUnique({ where: { id: a.line.productId } });
         if (!product) continue;
-        const factor = product.conversionFactor != null ? toDec(product.conversionFactor) : new Decimal(1);
-        const baseUnits = factor
-          .mul(toDec(a.quantity))
-          .toDecimalPlaces(4, Decimal.ROUND_HALF_UP)
-          .toNumber();
+        const originalItem = itemCostById.get(a.line.saleItemId);
+        const baseUnits = baseQuantityForRefund(
+          originalItem,
+          a,
+          priorBaseQtyBySaleItemId.get(a.line.saleItemId) ?? 0,
+        ) ?? calculateBaseQuantity(a.quantity, product.conversionFactor ?? 1);
         if (baseUnits === 0) continue;
         await tx.product.update({
           where: { id: product.id },

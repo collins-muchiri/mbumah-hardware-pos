@@ -339,8 +339,8 @@ model Product {
   conversionFactor  Decimal  @default(1)
   quantityInStock   Decimal  @default(0)
   reorderLevel      Decimal  @default(10)
-  pricePerUnit      Decimal // Selling price
-  costPrice         Decimal // Purchase/cost price
+  pricePerUnit      Decimal // Selling price per selling unit
+  costPrice         Decimal // Weighted-average purchase cost per BASE unit
   taxRate           Decimal  @default(16) // Kenya VAT 16%
   isRental          Boolean  @default(false)
   isBundle          Boolean  @default(false)
@@ -689,7 +689,10 @@ model SaleItem {
   quantity        Decimal
   unitType        String
   pricePerUnit    Decimal
-  costPrice       Decimal // Snapshot for profit calculation
+  // Immutable base units sold (or returned for a refund line). Nullable only
+  // for historical records created before base-unit costing was introduced.
+  baseQuantity    Decimal?
+  costPrice       Decimal // Snapshot of cost per BASE unit
   discountPercent Decimal @default(0)
   taxRate         Decimal @default(16)
   lineTotal       Decimal

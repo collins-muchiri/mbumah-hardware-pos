@@ -42,6 +42,7 @@ import { refundableLinesFrom, deriveRefundRowState } from '@/lib/sale-refund-ser
 import { getVatRatePercent } from '@/lib/vat-settings';
 import { enqueueOutbox } from '@/lib/outbox';
 import { withSequenceRetry, isP2002 } from '@/lib/sequence';
+import { calculateBaseQuantity } from '@/lib/base-unit-cogs';
 
 export const dynamic = 'force-dynamic';
 
@@ -334,6 +335,7 @@ async function getTransactionsHandler(
       items: t.items?.map((i) => ({
         ...i,
         quantity: Number(i.quantity),
+        baseQuantity: i.baseQuantity === null ? null : Number(i.baseQuantity),
         pricePerUnit: Number(i.pricePerUnit),
         costPrice: Number(i.costPrice),
         discountPercent: Number(i.discountPercent),
@@ -866,7 +868,6 @@ async function createTransactionInner(
     const safeDisc  = Math.min(100, Math.max(0, parseFloat(String(item.discountPercent || 0)) || 0));
     // v2.8.0: admin-controlled VAT rate wins over the product snapshot.
     const safeTax   = adminVatRate;
-
     if (Number.isNaN(safePrice) || safePrice < 0) {
       throw new CheckoutInputError(`items[${index}].pricePerUnit: Invalid value "${item.pricePerUnit}" - expected a non-negative number.`);
     }
@@ -879,6 +880,14 @@ async function createTransactionInner(
     if (Number.isNaN(safeTax) || safeTax < 0 || safeTax > 100) {
       throw new CheckoutInputError(`items[${index}].taxRate: Invalid value "${item.taxRate}" - expected a number between 0 and 100.`);
     }
+
+    // Product.costPrice is WAC per BASE unit, while the sale line quantity is
+    // in the SELLING unit. Freeze the matching base quantity on this sale row.
+    // Use the same four-decimal HALF_UP conversion as the stock decrement.
+    const conversionFactor = product ? Number(product.conversionFactor) : 1;
+    const baseQuantity = item.isRentalItem
+      ? null
+      : calculateBaseQuantity(safeQty, conversionFactor);
 
     const calc = calculateLineTotal(safePrice, safeQty, safeDisc, safeTax);
     subtotalAcc = subtotalAcc.plus(toDec(calc.subtotal));
@@ -894,6 +903,7 @@ async function createTransactionInner(
       // the receipt; unitType records the SELLING unit (product.sellingUnit,
       // e.g. FOOT) instead of the base stock unit (METER).
       quantity: safeQty,
+      baseQuantity,
       unitType: product ? (product.sellingUnit || product.unitType) : (item.unitType || 'PIECE'),
       // NOTE: pricePerUnit is the price per SELLING unit (the shelf price).
       // Server-authoritative pricing above already sourced it from
@@ -2003,9 +2013,14 @@ async function createTransactionInner(
     //     = Σ credits (net revenue + VAT payable + inventory)
     //   finalTotal − taxAmount = grossRevenue
     const grossRevenue = KES(finalTotal - taxAmount).round().toNumber();
+    // costPrice is per BASE unit; quantity in the sale line is the
+    // SELLING-unit quantity. Use the immutable baseQuantity snapshot rather
+    // than multiplying a base-unit WAC by the selling-unit quantity.
     const cogsAmount = saleItemsData.reduce(
-      (sum: Decimal, item: { costPrice: number; quantity: number; isRentalItem: boolean }) =>
-        item.isRentalItem ? sum : sum.plus(toDec(item.costPrice).mul(toDec(item.quantity))),
+      (sum: Decimal, item: { costPrice: number; quantity: number; baseQuantity: number | null; isRentalItem: boolean }) =>
+        item.isRentalItem
+          ? sum
+          : sum.plus(toDec(item.costPrice).mul(toDec(item.baseQuantity ?? item.quantity))),
       new Decimal(0),
     ).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toNumber();
 
