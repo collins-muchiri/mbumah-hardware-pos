@@ -12,6 +12,7 @@ import { withSessionAuth, getSessionFromRequest } from '@/lib/auth';
 // (REFUND rows remain intentionally excluded per the audit spec).
 import { toDec, round2 } from '@/lib/utils/financialMath';
 import { readJsonBody, bodyDoorRejected } from '@/lib/request-body';
+import { calculateShiftCashTotals } from '@/lib/shift-cash';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +34,11 @@ interface ShiftCashBreakdown {
   salesCash: number;
   cashIn: number;
   cashOut: number;
+  /** Signed value; cash refunds are negative. */
+  refundCash: number;
+  /** Store-window movements that could not be safely attributed to a shift. */
+  unassignedMovementAmount: number;
+  unassignedMovementCount: number;
   expectedCash: number;
   countedCash: number;
   difference: number;
@@ -50,37 +56,47 @@ interface ShiftCashBreakdown {
  * Shared with the X-read endpoint (src/app/api/shifts/[id]/xread/route.ts).
  */
 async function computeShiftCashBreakdown(
+  shiftId: string,
   storeId: string,
   startingCash: number,
   windowEnd: Date,
-  windowStart: Date
+  windowStart: Date,
 ): Promise<ShiftCashBreakdown> {
   const drawerSums = await db.cashDrawerLog.groupBy({
     by: ['action'],
     where: {
       storeId,
-      createdAt: { gte: windowStart, lte: windowEnd },
-      action: { in: ['SALE', 'CASH_IN', 'CASH_OUT'] },
+      shiftId,
+      action: { in: ['SALE', 'CASH_IN', 'CASH_OUT', 'REFUND'] },
     },
     _sum: { amount: true },
   });
 
-  const sumFor = (action: string): ReturnType<typeof toDec> =>
-    toDec(drawerSums.find((row) => row.action === action)?._sum.amount ?? 0);
+  const actions = Object.fromEntries(
+    drawerSums.map((row) => [row.action, row._sum.amount ?? 0]),
+  );
+  const totals = calculateShiftCashTotals(startingCash, actions);
 
-  // Task 12-c: Decimal accumulators (was Number()-coerced floats).
-  const salesCashDec = sumFor('SALE');
-  const cashInDec = sumFor('CASH_IN');
-  const cashOutDec = sumFor('CASH_OUT');
-  const startingCashDec = toDec(startingCash);
-  const expectedCashDec = startingCashDec.plus(salesCashDec).plus(cashInDec).minus(cashOutDec);
+  // Historical entries (and new movements made outside an open cashier shift)
+  // remain NULL rather than being assigned by a potentially overlapping
+  // timestamp window. Surface them as an exception; never silently include
+  // another cashier's movement in this shift's expected cash.
+  const unassigned = await db.cashDrawerLog.aggregate({
+    where: {
+      storeId,
+      shiftId: null,
+      createdAt: { gte: windowStart, lte: windowEnd },
+      action: { in: ['SALE', 'CASH_IN', 'CASH_OUT', 'REFUND'] },
+    },
+    _sum: { amount: true },
+    _count: { _all: true },
+  });
 
   return {
-    startingCash: round2(startingCashDec),
-    salesCash: round2(salesCashDec),
-    cashIn: round2(cashInDec),
-    cashOut: round2(cashOutDec),
-    expectedCash: round2(expectedCashDec),
+    startingCash: round2(toDec(startingCash)),
+    ...totals,
+    unassignedMovementAmount: round2(toDec(unassigned._sum.amount ?? 0)),
+    unassignedMovementCount: unassigned._count._all,
     countedCash: 0,
     difference: 0,
     windowEnd: windowEnd.toISOString(),
@@ -171,6 +187,7 @@ async function endShiftHandler(...args: unknown[]): Promise<Response> {
   // Task 12-c: money coerced + rounded via Decimal (HALF_UP 2dp).
   const startingCashValue = round2(toDec(shift.startingCash));
   const breakdown = await computeShiftCashBreakdown(
+    shift.id,
     shift.storeId,
     startingCashValue,
     endedAt,
