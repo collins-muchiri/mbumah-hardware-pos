@@ -1047,6 +1047,27 @@ function ReceiveItemsDialog({
   const [error, setError] = useState<string | null>(null);
   // Reuse a key after a network timeout so the server replays the original GRN.
   const receiveIdempotencyKeyRef = useRef<string | null>(null);
+  const receiveIdempotencyStorageKey = purchaseOrder
+    ? `mbt:grn-idempotency:${purchaseOrder.id}`
+    : null;
+  const clearReceiveIdempotencyKey = () => {
+    receiveIdempotencyKeyRef.current = null;
+    if (receiveIdempotencyStorageKey && typeof window !== 'undefined') {
+      window.sessionStorage.removeItem(receiveIdempotencyStorageKey);
+    }
+  };
+  const getReceiveIdempotencyKey = () => {
+    if (receiveIdempotencyKeyRef.current) return receiveIdempotencyKeyRef.current;
+    const stored = receiveIdempotencyStorageKey && typeof window !== 'undefined'
+      ? window.sessionStorage.getItem(receiveIdempotencyStorageKey)
+      : null;
+    const key = stored || crypto.randomUUID();
+    receiveIdempotencyKeyRef.current = key;
+    if (receiveIdempotencyStorageKey && typeof window !== 'undefined') {
+      window.sessionStorage.setItem(receiveIdempotencyStorageKey, key);
+    }
+    return key;
+  };
   // v2.426.0 THE RECEIVE'S MAKER — the day's honest read (one home with
   // the fill's arithmetic): the chip, the call door and the toast all
   // share this one answer. The honest absence is the null — a wire
@@ -1054,7 +1075,9 @@ function ReceiveItemsDialog({
   const maker = receiveMaker(purchaseOrder?.supplier);
 
   React.useEffect(() => {
-    receiveIdempotencyKeyRef.current = null;
+    receiveIdempotencyKeyRef.current = receiveIdempotencyStorageKey && typeof window !== 'undefined'
+      ? window.sessionStorage.getItem(receiveIdempotencyStorageKey)
+      : null;
     if (purchaseOrder?.items && open) {
       // v2.417.0 THE REMAINING LAW — every open pen opens at its line's
       // remaining units, every closed line at '0' (the fill's one home).
@@ -1084,7 +1107,7 @@ function ReceiveItemsDialog({
       );
     },
     onSuccess: (_data, submitPlan) => {
-      receiveIdempotencyKeyRef.current = null;
+      clearReceiveIdempotencyKey();
       queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
       queryClient.invalidateQueries({ queryKey: ['purchase-order-detail'] });
       // v2.426.0 THE TOAST NAMES THE DAY — the receipt speaks its maker
@@ -1133,8 +1156,7 @@ function ReceiveItemsDialog({
 
     // v2.428.0 — the plan rides the submit: the pens' truth at the
     // press, computed over the same wire the validation loop just read.
-    const idempotencyKey = receiveIdempotencyKeyRef.current ?? crypto.randomUUID();
-    receiveIdempotencyKeyRef.current = idempotencyKey;
+    const idempotencyKey = getReceiveIdempotencyKey();
     receiveMutation.mutate({
       ...describeReceivePlan(purchaseOrder.items, receivedQtys),
       idempotencyKey,
@@ -1149,7 +1171,7 @@ function ReceiveItemsDialog({
   // can never disagree with what a single row shows.
   const openLines = items.filter((item) => item.quantity - item.receivedQty > 0);
   const fillAllRemaining = () => {
-    receiveIdempotencyKeyRef.current = null;
+    clearReceiveIdempotencyKey();
     setReceivedQtys(buildReceiveInitials(items));
   };
   const clearAllPens = () =>
@@ -1319,7 +1341,7 @@ function ReceiveItemsDialog({
                       max={remaining}
                       value={receivedQtys[item.id] || '0'}
                       onChange={(e) => {
-                        receiveIdempotencyKeyRef.current = null;
+                        clearReceiveIdempotencyKey();
                         setReceivedQtys({ ...receivedQtys, [item.id]: e.target.value });
                       }}
                       className={`h-9 text-sm ${
