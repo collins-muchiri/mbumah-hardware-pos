@@ -27,10 +27,34 @@ describe('shift cash drawer reconciliation contract', () => {
     expect(callback).not.toContain('cashDrawerLog.create');
   });
 
-  it('keeps new cash movements shift-linked', () => {
-    const checkout = source('src/app/api/transactions/route.ts');
-    const refunds = source('src/lib/sale-refund-service.ts');
-    expect(checkout).toContain('findActiveCashierShiftId');
-    expect(refunds).toContain('findActiveCashierShiftId');
+  it('keeps new physical cash movements linked to the active cashier shift', () => {
+    const paths = [
+      'src/app/api/transactions/route.ts',
+      'src/lib/sale-refund-service.ts',
+      'src/app/api/debt/route.ts',
+      'src/app/api/expenses/route.ts',
+      'src/app/api/gift-cards/route.ts',
+      'src/app/api/rentals/route.ts',
+      'src/app/api/rentals/[id]/return/route.ts',
+      'src/app/api/debt-payment-plans/[id]/installments/[installmentId]/pay/route.ts',
+      'src/app/api/cash-drawer/route.ts',
+    ];
+    for (const path of paths) {
+      expect(source(path)).toContain('findActiveCashierShiftId');
+    }
+  });
+
+  it('keeps legacy M-Pesa-as-cash rows out of running physical drawer balances without deleting history', () => {
+    const helper = source('src/lib/active-shift.ts');
+    expect(helper).toContain("startsWith: 'M-Pesa payment received'");
+    expect(helper).toContain('{ notes: null }');
+    const drawer = source('src/app/api/cash-drawer/route.ts');
+    expect(drawer).toContain('physicalCashDrawerWhere(storeId)');
+  });
+
+  it('records signed cash refunds as an outflow in the cash-drawer summary', () => {
+    const drawer = source('src/app/api/cash-drawer/route.ts');
+    expect(drawer).toContain("e.action === 'REFUND'");
+    expect(drawer).toContain('toDec(e.amount).abs()');
   });
 });
