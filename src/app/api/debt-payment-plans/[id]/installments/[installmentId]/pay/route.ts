@@ -26,6 +26,7 @@ import { toNumber, recalculatePlanTotals, getPlanStatus, serializePlanRow, seria
 // in src/app/api/debt/route.ts.
 import { toDec, round2 } from '@/lib/utils/financialMath';
 import { readJsonBody, bodyDoorRejected } from '@/lib/request-body';
+import { findActiveCashierShiftId } from '@/lib/active-shift';
 
 // Typed in-transaction conflict for the optimistic claims (count 0).
 // Caught in the handler → client-facing 400 (same pattern as
@@ -328,6 +329,7 @@ async function payInstallmentHandler(...args: unknown[]): Promise<Response> {
           data: {
             storeId: plan.storeId,
             userId: session.userId,
+            shiftId: await findActiveCashierShiftId(tx, plan.storeId, session.userId),
             action: 'CASH_IN',
             amount: payNum,
             balance: round2(drawerBalanceDec.plus(payNum)),

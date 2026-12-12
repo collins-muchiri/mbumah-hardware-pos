@@ -13,6 +13,7 @@ import { withSessionAuth, FINANCIAL_ROLES } from '@/lib/auth';
 // coerced through float, and parseFloat() let NaN/dust into Decimal columns.
 import { toDec, round2 } from '@/lib/utils/financialMath';
 import { readJsonBody, bodyDoorRejected } from '@/lib/request-body';
+import { findActiveCashierShiftId } from '@/lib/active-shift';
 
 export const dynamic = 'force-dynamic';
 
@@ -267,6 +268,7 @@ async function createExpenseHandler(...args: unknown[]): Promise<Response> {
         data: {
           storeId,
           userId: paidBy,
+          shiftId: await findActiveCashierShiftId(tx, storeId, paidBy),
           action: 'CASH_OUT',
           amount: expense.amount,
           balance: round2(drawerBalanceDec.minus(toDec(expense.amount))),

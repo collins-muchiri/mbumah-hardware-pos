@@ -53,6 +53,7 @@ import Decimal from 'decimal.js';
 import { KES } from '@/lib/money';
 import { toDec, round2 } from '@/lib/utils/financialMath';
 import { calculateEarnedPoints } from '@/lib/loyalty-utils';
+import { findActiveCashierShiftId } from '@/lib/active-shift';
 import { generateReceiptNumber } from '@/lib/helpers';
 import { withSequenceRetry, isP2002 } from '@/lib/sequence';
 import { recordRefundJournalEntry } from '@/lib/account-helper';
@@ -732,6 +733,7 @@ export async function applySaleRefund(
         data: {
           storeId: original.storeId,
           userId: params.actorUserId,
+          shiftId: await findActiveCashierShiftId(tx, original.storeId, params.actorUserId),
           action: 'REFUND',
           amount: -cashPortion,
           balance: runningBalance,

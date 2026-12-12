@@ -12,6 +12,7 @@ import { withSessionAuth, getSessionFromRequest } from '@/lib/auth';
 // parseFloat() let IEEE-754 dust into the Decimal rate/deposit columns.
 import { toDec, round2 } from '@/lib/utils/financialMath';
 import { readJsonBody, bodyDoorRejected } from '@/lib/request-body';
+import { findActiveCashierShiftId } from '@/lib/active-shift';
 
 export const dynamic = 'force-dynamic';
 
@@ -299,6 +300,7 @@ async function createRentalHandler(...args: unknown[]): Promise<Response> {
           storeId,
           // AUDIT FIX (governance): session-derived identity (was `createdBy || 'system'`).
           userId: actorId,
+          shiftId: await findActiveCashierShiftId(tx, storeId, actorId),
           action: 'CASH_IN',
           amount: deposit,
           balance: round2(currentBalanceDec.plus(deposit)),

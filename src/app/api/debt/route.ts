@@ -12,6 +12,7 @@ import { withSessionAuth, FINANCIAL_ROLES, getSessionFromRequest } from '@/lib/a
 // (0 + Decimal("123.45") → "0123.45").
 import { toDec, round2 } from '@/lib/utils/financialMath';
 import { readJsonBody, bodyDoorRejected } from '@/lib/request-body';
+import { findActiveCashierShiftId } from '@/lib/active-shift';
 
 export const dynamic = 'force-dynamic';
 
@@ -333,6 +334,7 @@ async function recordDebtPaymentHandler(...args: unknown[]): Promise<Response> {
         data: {
           storeId,
           userId: receivedBy || 'system',
+          shiftId: await findActiveCashierShiftId(tx, storeId, receivedBy || 'system'),
           action: 'CASH_IN',
           amount: paymentAmount,
           balance: currentBalance + paymentAmount,

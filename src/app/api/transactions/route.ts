@@ -42,6 +42,7 @@ import { refundableLinesFrom, deriveRefundRowState } from '@/lib/sale-refund-ser
 import { getVatRatePercent } from '@/lib/vat-settings';
 import { enqueueOutbox } from '@/lib/outbox';
 import { withSequenceRetry, isP2002 } from '@/lib/sequence';
+import { findActiveCashierShiftId } from '@/lib/active-shift';
 
 export const dynamic = 'force-dynamic';
 
@@ -1682,6 +1683,7 @@ async function createTransactionInner(
         data: {
           storeId,
           userId: cashierId,
+          shiftId: await findActiveCashierShiftId(tx, storeId, cashierId),
           action: 'SALE',
           amount: cashDrawerAmount,
           balance: runningBalance,

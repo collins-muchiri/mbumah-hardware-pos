@@ -14,6 +14,7 @@ import { getSessionFromRequest } from '@/lib/auth';
 // charge line fed a Decimal into a number-typed helper).
 import { toDec, round2 } from '@/lib/utils/financialMath';
 import { readJsonBody, bodyDoorRejected } from '@/lib/request-body';
+import { findActiveCashierShiftId } from '@/lib/active-shift';
 
 export const dynamic = 'force-dynamic';
 
@@ -190,6 +191,7 @@ async function processRentalReturnHandler(...args: unknown[]): Promise<Response>
         data: {
           storeId: rental.storeId,
           userId: processedBy || 'system',
+          shiftId: await findActiveCashierShiftId(tx, rental.storeId, processedBy || 'system'),
           action: 'CASH_IN',
           amount: amountOwed,
           balance: round2(drawerBalanceDec.plus(amountOwed)),
@@ -265,6 +267,7 @@ async function processRentalReturnHandler(...args: unknown[]): Promise<Response>
         data: {
           storeId: rental.storeId,
           userId: processedBy || 'system',
+          shiftId: await findActiveCashierShiftId(tx, rental.storeId, processedBy || 'system'),
           action: 'CASH_OUT',
           amount: settlement,
           balance: round2(drawerBalanceDec.minus(settlement)),

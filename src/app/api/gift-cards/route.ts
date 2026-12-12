@@ -10,6 +10,7 @@ import { withSessionAuth, FINANCIAL_ROLES } from '@/lib/auth';
 import { recordGiftCardIssuance } from '@/lib/account-helper';
 import { getSessionFromRequest } from '@/lib/auth';
 import { readJsonBody, bodyDoorRejected } from '@/lib/request-body';
+import { findActiveCashierShiftId } from '@/lib/active-shift';
 
 export const dynamic = 'force-dynamic';
 
@@ -225,6 +226,7 @@ async function createGiftCardHandler(...args: unknown[]): Promise<Response> {
         data: {
           storeId,
           userId: session?.userId || 'system',
+          shiftId: await findActiveCashierShiftId(tx, storeId, session?.userId || 'system'),
           action: 'CASH_IN',
           amount: initialBalance,
           balance: runningBalance,
