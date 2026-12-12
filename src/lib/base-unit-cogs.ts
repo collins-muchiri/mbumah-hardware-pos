@@ -20,9 +20,14 @@ export function calculateBaseQuantity(
   conversionFactor: CostNumeric,
 ): number {
   const quantity = decimal(sellingQuantity, 'sellingQuantity');
-  const factor = decimal(conversionFactor, 'conversionFactor');
+  let factor: Decimal;
+  try {
+    factor = new Decimal(conversionFactor);
+  } catch {
+    factor = new Decimal(1);
+  }
   if (quantity.lt(0)) throw new Error('sellingQuantity cannot be negative.');
-  const safeFactor = factor.gt(0) ? factor : new Decimal(1);
+  const safeFactor = factor.isFinite() && factor.gt(0) ? factor : new Decimal(1);
   return quantity.mul(safeFactor).toDecimalPlaces(4, Decimal.ROUND_HALF_UP).toNumber();
 }
 
