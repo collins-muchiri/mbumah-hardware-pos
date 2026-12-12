@@ -14,7 +14,7 @@ The `Security & Schema` job runs `bun audit --audit-level=high` against the comm
 
 OSV-Scanner runs as a pull-request differential scan and a full scheduled/main-branch scan. The PR workflow checks newly introduced vulnerabilities; the scheduled workflow checks the complete lockfile inventory. Both are configured to fail on findings.
 
-Gitleaks scans the full Git history on CI using a full-depth checkout. The older source-only grep check remains a supplemental check, not the primary secret scanner.
+Gitleaks Action scans the PR commit range. A second pinned Gitleaks CLI step uses the full-depth checkout and `gitleaks git --log-opts="--all"` to scan every fetched ref and historical commit. The older source-only grep check remains a supplemental check, not the primary secret scanner.
 
 ## Exceptions and remediation
 
