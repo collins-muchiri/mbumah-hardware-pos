@@ -52,7 +52,7 @@
 import Decimal from 'decimal.js';
 import { KES } from '@/lib/money';
 import { toDec, round2 } from '@/lib/utils/financialMath';
-import { calculateBaseQuantity, prorateBaseQuantity } from '@/lib/base-unit-cogs';
+import { calculateBaseQuantity, prorateBaseQuantity, remainingBaseQuantity } from '@/lib/base-unit-cogs';
 import { calculateEarnedPoints } from '@/lib/loyalty-utils';
 import { generateReceiptNumber } from '@/lib/helpers';
 import { withSequenceRetry, isP2002 } from '@/lib/sequence';
@@ -161,15 +161,17 @@ function baseQuantityForRefund(
 ): number | null {
   if (!originalItem || originalItem.baseQuantity == null) return null;
   if (allocation.exhaustsLine) {
-    const remaining = toDec(originalItem.baseQuantity)
-      .minus(toDec(previouslyRefundedBaseQuantity));
-    if (remaining.lt(0)) {
+    try {
+      return remainingBaseQuantity(
+        originalItem.baseQuantity,
+        previouslyRefundedBaseQuantity,
+      );
+    } catch {
       throw new RefundError('NOT_REFUNDABLE', {
         reason: 'refunded_base_quantity_exceeds_original_snapshot',
         saleItemId: originalItem.id,
       });
     }
-    return remaining.toDecimalPlaces(4, Decimal.ROUND_HALF_UP).toNumber();
   }
   return prorateBaseQuantity(
     originalItem.baseQuantity,
