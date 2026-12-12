@@ -32,7 +32,9 @@ describe('M-Pesa callback security route contract', () => {
 
   it('does not fall back to mock payments in production when Daraja config is incomplete', () => {
     const daraja = source('src/lib/mpesa-daraja.ts');
-    expect(daraja).toContain('Production M-Pesa credentials are incomplete');
+    expect(daraja).toContain("if (environment !== 'mock')");
+    expect(daraja).toContain('assertDarajaCredentials(environment');
+    expect(daraja).toContain('throw error;');
   });
 
   it('redacts callback bearer tokens from mock logs and debug responses', () => {

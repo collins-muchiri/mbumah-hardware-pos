@@ -11,7 +11,8 @@ describe('M-Pesa environment selector integration contract', () => {
     expect(stk).toContain('assertDarajaCredentials(environment');
     expect(stk).toContain('getDarajaBaseUrl(environment)');
     expect(stk).not.toContain("process.env.NODE_ENV === 'production'");
-    expect(stk).toContain('Never issue a simulated push');
+    expect(stk).toContain('issue a simulated push or mark this sale failed automatically');
+    expect(stk).toContain('throw error;');
   });
 
   it('uses the same selector for STK status queries and leaves mock mode local', () => {

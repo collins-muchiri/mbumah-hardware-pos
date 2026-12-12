@@ -15,7 +15,11 @@ export function resolveMpesaEnvironment(
   const value = configured?.trim().toLowerCase();
 
   if (!value) {
-    if (nodeEnvironment === 'production' && appMode !== 'local-offline') {
+    if (
+      nodeEnvironment === 'production' &&
+      appMode !== 'local-offline' &&
+      !allowMockInProduction
+    ) {
       throw new Error(
         'MPESA_ENVIRONMENT must be explicitly set to mock, sandbox, or production in a production runtime.',
       );
