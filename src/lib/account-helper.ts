@@ -793,8 +793,10 @@ export async function recordGiftCardIssuance(
 export interface GoodsReceiptAccountingParams {
   organizationId: string;
   storeId: string;
+  /** @deprecated Legacy callers may supply only the PO ID. */
+  poId: string;
   /** Persistent GRN identity used for journal traceability and reconciliation. */
-  goodsReceiptId: string;
+  goodsReceiptId?: string;
   poNumber: string;
   /** GROSS received value for this receipt batch (Σ receivedQty × unitCost). */
   grossAmount: number;
@@ -813,7 +815,8 @@ export async function recordGoodsReceiptEntry(
   tx: Prisma.TransactionClient,
   params: GoodsReceiptAccountingParams
 ): Promise<void> {
-  const { organizationId, storeId, goodsReceiptId, poNumber, grossAmount, receivedById } = params;
+  const { organizationId, storeId, poId, goodsReceiptId, poNumber, grossAmount, receivedById } = params;
+  const receiptReferenceId = goodsReceiptId ?? poId;
   const vatRate = params.vatRate ?? 16;
 
   if (grossAmount <= 0) return; // zero-value receipt ⇒ nothing to post
@@ -872,7 +875,7 @@ export async function recordGoodsReceiptEntry(
       entryNumber: generateJournalEntryNumber(),
       description: `Goods receipt for PO ${poNumber} - KES ${supplierLiability.toLocaleString()}`,
       referenceType: 'GOODS_RECEIPT',
-      referenceId: goodsReceiptId,
+      referenceId: receiptReferenceId,
       totalDebit,
       totalCredit,
       isPosted: true,
