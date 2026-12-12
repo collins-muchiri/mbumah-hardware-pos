@@ -15,6 +15,7 @@ import { db } from '@/lib/db';
 import { withErrorBoundary, systemLog } from '@/lib/logger';
 import { LogSeverity, LogComponent } from '@/lib/types';
 import { withSessionAuth } from '@/lib/auth';
+import { assertDarajaCredentials, getDarajaBaseUrl, resolveMpesaEnvironment } from '@/lib/mpesa-config';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,9 +36,7 @@ async function fetchDarajaToken(
   consumerSecret: string,
   isProduction: boolean,
 ): Promise<string> {
-  const baseUrl = isProduction
-    ? 'https://api.safaricom.co.ke'
-    : 'https://sandbox.safaricom.co.ke';
+  const baseUrl = getDarajaBaseUrl(isProduction ? 'production' : 'sandbox');
   const url = `${baseUrl}/oauth/v1/generate?grant_type=client_credentials`;
   const auth = Buffer.from(`${consumerKey}:${consumerSecret}`).toString('base64');
   const res = await fetch(url, {
@@ -105,21 +104,18 @@ async function statusHandler(...args: unknown[]): Promise<Response> {
   const consumerSecret = process.env.MPESA_CONSUMER_SECRET;
   const shortcode = process.env.MPESA_SHORTCODE;
   const passkey = process.env.MPESA_PASSKEY;
-  const isProduction = process.env.NODE_ENV === 'production';
-  const darajaConfigured = Boolean(
-    consumerKey && consumerSecret && shortcode && passkey,
-  );
+  const environment = resolveMpesaEnvironment(process.env.MPESA_ENVIRONMENT, process.env.NODE_ENV);
+  const isProduction = environment === 'production';
 
-  if (darajaConfigured) {
+  if (environment !== 'mock') {
     try {
+      assertDarajaCredentials(environment, { consumerKey, consumerSecret, shortcode, passkey });
       const token = await fetchDarajaToken(
         consumerKey!,
         consumerSecret!,
         isProduction,
       );
-      const baseUrl = isProduction
-        ? 'https://api.safaricom.co.ke'
-        : 'https://sandbox.safaricom.co.ke';
+      const baseUrl = getDarajaBaseUrl(environment);
       const timestamp = darajaTimestamp(new Date());
       const password = Buffer.from(
         `${shortcode}${passkey}${timestamp}`,
@@ -145,33 +141,29 @@ async function statusHandler(...args: unknown[]): Promise<Response> {
 
       const resultCode = json.ResultCode || '';
       const resultDesc = json.ResultDesc || '';
-      let nextStatus = mpesaTxn.status;
-      const mpesaReceiptNumber: string | null = null;
+      let providerStatus: 'PROCESSING' | 'COMPLETED' | 'CANCELLED' | 'FAILED' = 'PROCESSING';
 
-      // 0 = success, 1032/1037 = timeouts/cancelled-by-user
-      if (resultCode === '0') {
-        nextStatus = 'COMPLETED';
-        // Daraja sometimes nests receipt inside ResultDesc, but the callback
-        // is the authoritative source for the receipt number. We leave it
-        // null here and rely on the callback to populate it.
-      } else if (resultCode === '1032' || resultCode === '1037') {
-        nextStatus = 'CANCELLED';
-      } else if (resultCode) {
-        nextStatus = 'FAILED';
-      }
+      // A query response is reconciliation evidence, not the settlement event.
+      // It lacks the callback's receipt and amount metadata and must not
+      // independently complete a sale or run failure compensation.
+      if (resultCode === '0') providerStatus = 'COMPLETED';
+      else if (resultCode === '1032' || resultCode === '1037') providerStatus = 'CANCELLED';
+      else if (resultCode) providerStatus = 'FAILED';
 
-      if (
-        nextStatus !== mpesaTxn.status ||
-        resultCode !== mpesaTxn.resultCode
-      ) {
+      if (resultCode || resultDesc) {
         await db.mpesaTransaction.update({
           where: { id: mpesaTxn.id },
-          data: {
-            status: nextStatus,
-            resultCode: resultCode || null,
-            resultDesc: resultDesc || null,
-            mpesaReceiptNumber,
-          },
+          data: { resultCode: resultCode || null, resultDesc: resultDesc || null },
+        });
+      }
+      if (providerStatus !== 'PROCESSING') {
+        await systemLog({
+          action: 'MPESA_STATUS_QUERY_REQUIRES_CALLBACK',
+          component: LogComponent.PAYMENT,
+          severity: LogSeverity.WARN,
+          message: `Daraja query reported ${providerStatus} for ${checkoutRequestId}; callback settlement/compensation remains authoritative.`,
+          storeId: mpesaTxn.storeId,
+          metadata: { checkoutRequestId, providerStatus, resultCode },
         });
       }
 
@@ -180,13 +172,14 @@ async function statusHandler(...args: unknown[]): Promise<Response> {
         data: {
           checkoutRequestId,
           merchantRequestId: mpesaTxn.merchantRequestId,
-          status: nextStatus,
+          status: mpesaTxn.status,
+          providerStatus,
           resultCode: resultCode || null,
           resultDesc: resultDesc || null,
-          mpesaReceiptNumber,
+          mpesaReceiptNumber: mpesaTxn.mpesaReceiptNumber || null,
           amount: mpesaTxn.amount,
           phoneNumber: mpesaTxn.phoneNumber,
-          source: 'daraja',
+          source: 'daraja-query-unsettled',
         },
       });
     } catch (error) {
