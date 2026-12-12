@@ -64,83 +64,23 @@ async function paymentsSweeperHandler(...args: unknown[]): Promise<Response> {
       },
     });
 
-    // Only rows linked to a sale that is STILL 'PENDING' are expired. If the
-    // sale already moved on (COMPLETED via a late callback, FAILED, or
-    // settled at the till), the M-Pesa row is left alone for the callback
-    // handler / DLQ flow to reconcile.
-    const saleIds = stale
-      .map((t) => t.transactionId)
-      .filter((id): id is string => Boolean(id));
-
-    const pendingSales = saleIds.length
-      ? await db.salesTransaction.findMany({
-          where: { id: { in: saleIds }, paymentStatus: 'PENDING' },
-          select: { id: true },
-        })
-      : [];
-    const pendingSaleIds = new Set(pendingSales.map((s) => s.id));
-
-    const staleProcessing = stale.filter((txn) => txn.status === 'PROCESSING');
-    for (const txn of staleProcessing) {
-      // Do not mark an in-flight Daraja request failed simply because its
-      // callback is late. A provider query plus the authoritative settlement
-      // or compensation service must decide its terminal outcome.
+    // A stale STK request is not proof of payment failure. Until this job
+    // calls Daraja and delegates to the same atomic settlement/compensation
+    // service as the callback, it must not cancel the payment, fail the sale,
+    // restore stock, or void its journal independently. Retain both PENDING
+    // and PROCESSING rows for explicit reconciliation.
+    for (const txn of stale) {
       await systemLog({
         action: 'MPESA_STK_REQUIRES_RECONCILIATION',
         component: LogComponent.PAYMENT,
         severity: LogSeverity.WARN,
-        message: 'Stale PROCESSING M-Pesa transaction has no callback; retained for provider verification and reconciliation.',
+        message: `Stale ${txn.status} M-Pesa STK Push has no callback; payment, sale, stock, and journal were left unchanged for provider verification and reconciliation.`,
         storeId: txn.storeId,
         metadata: {
           mpesaTransactionId: txn.id,
           checkoutRequestId: txn.checkoutRequestId,
           transactionId: txn.transactionId,
-          ageMinutes: Math.round((Date.now() - txn.createdAt.getTime()) / 60_000),
-        },
-      });
-    }
-
-    const toExpire = stale.filter(
-      (t): t is (typeof t) & { transactionId: string } =>
-        t.status === 'PENDING' &&
-        Boolean(t.transactionId) &&
-        pendingSaleIds.has(t.transactionId as string),
-    );
-
-    let cancelled = 0;
-    let salesFailed = 0;
-
-    for (const txn of toExpire) {
-      // Claim the M-Pesa row with a guarded compare-and-set: count === 0
-      // means a Daraja callback flipped the row mid-sweep - it wins, we skip.
-      const claimed = await db.mpesaTransaction.updateMany({
-        where: { id: txn.id, status: 'PENDING' },
-        data: {
-          status: 'CANCELLED',
-          resultDesc: `STK Push expired after ${STALE_AFTER_MINUTES}m with no callback (payments-sweeper)`,
-        },
-      });
-      if (claimed.count === 0) continue;
-      cancelled++;
-
-      // Flip the linked sale - guarded on paymentStatus 'PENDING' for the
-      // same race-safety reason as above.
-      const flipped = await db.salesTransaction.updateMany({
-        where: { id: txn.transactionId, paymentStatus: 'PENDING' },
-        data: { paymentStatus: 'FAILED' },
-      });
-      salesFailed += flipped.count;
-
-      await systemLog({
-        action: 'MPESA_STK_EXPIRED',
-        component: LogComponent.PAYMENT,
-        severity: LogSeverity.WARN,
-        message: `Stale PENDING M-Pesa STK Push older than ${STALE_AFTER_MINUTES}m expired by payments-sweeper; linked sale marked FAILED (stock compensation, if the callback later arrives, is owned by the Daraja callback handler).`,
-        storeId: txn.storeId,
-        metadata: {
-          mpesaTransactionId: txn.id,
-          checkoutRequestId: txn.checkoutRequestId,
-          transactionId: txn.transactionId,
+          paymentStatus: txn.status,
           ageMinutes: Math.round((Date.now() - txn.createdAt.getTime()) / 60_000),
         },
       });
@@ -150,9 +90,9 @@ async function paymentsSweeperHandler(...args: unknown[]): Promise<Response> {
       success: true,
       result: {
         examined: stale.length,
-        cancelled,
-        salesFailed,
-        retainedForReconciliation: staleProcessing.length,
+        cancelled: 0,
+        salesFailed: 0,
+        retainedForReconciliation: stale.length,
         staleAfterMinutes: STALE_AFTER_MINUTES,
         cutoffIso: cutoff.toISOString(),
       },
