@@ -12,7 +12,7 @@ import { withSessionAuth, getSessionFromRequest } from '@/lib/auth';
 // parseFloat() let IEEE-754 dust into the Decimal rate/deposit columns.
 import { toDec, round2 } from '@/lib/utils/financialMath';
 import { readJsonBody, bodyDoorRejected } from '@/lib/request-body';
-import { findActiveCashierShiftId } from '@/lib/active-shift';
+import { findActiveCashierShiftId, physicalCashDrawerWhere } from '@/lib/active-shift';
 
 export const dynamic = 'force-dynamic';
 
@@ -285,7 +285,7 @@ async function createRentalHandler(...args: unknown[]): Promise<Response> {
       // pattern as cash-drawer/route.ts and the R6 remediation), never the
       // latest row's possibly-stale balance snapshot.
       const balanceAgg = await tx.cashDrawerLog.aggregate({
-        where: { storeId },
+        where: physicalCashDrawerWhere(storeId),
         _sum: { amount: true },
       });
       // Task 12-c: Decimal running balance (was `currentBalance + deposit`, a

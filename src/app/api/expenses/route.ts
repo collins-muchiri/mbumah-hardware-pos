@@ -13,7 +13,7 @@ import { withSessionAuth, FINANCIAL_ROLES } from '@/lib/auth';
 // coerced through float, and parseFloat() let NaN/dust into Decimal columns.
 import { toDec, round2 } from '@/lib/utils/financialMath';
 import { readJsonBody, bodyDoorRejected } from '@/lib/request-body';
-import { findActiveCashierShiftId } from '@/lib/active-shift';
+import { findActiveCashierShiftId, physicalCashDrawerWhere } from '@/lib/active-shift';
 
 export const dynamic = 'force-dynamic';
 
@@ -254,7 +254,7 @@ async function createExpenseHandler(...args: unknown[]): Promise<Response> {
       // (same as src/app/api/transactions/route.ts R6 remediation). The
       // latest row's balance can be stale under concurrent drawer writes.
       const drawerAgg = await tx.cashDrawerLog.aggregate({
-        where: { storeId },
+        where: physicalCashDrawerWhere(storeId),
         _sum: { amount: true },
       });
       // Task 12-c: Decimal running balance (was `currentBalance -

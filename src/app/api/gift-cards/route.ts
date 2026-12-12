@@ -10,7 +10,7 @@ import { withSessionAuth, FINANCIAL_ROLES } from '@/lib/auth';
 import { recordGiftCardIssuance } from '@/lib/account-helper';
 import { getSessionFromRequest } from '@/lib/auth';
 import { readJsonBody, bodyDoorRejected } from '@/lib/request-body';
-import { findActiveCashierShiftId } from '@/lib/active-shift';
+import { findActiveCashierShiftId, physicalCashDrawerWhere } from '@/lib/active-shift';
 
 export const dynamic = 'force-dynamic';
 
@@ -218,7 +218,7 @@ async function createGiftCardHandler(...args: unknown[]): Promise<Response> {
 
       // Cash-drawer tender entry - SUM-derived balance (R6 pattern).
       const drawerAgg = await tx.cashDrawerLog.aggregate({
-        where: { storeId },
+        where: physicalCashDrawerWhere(storeId),
         _sum: { amount: true },
       });
       const runningBalance = Number(drawerAgg._sum.amount ?? 0) + Number(initialBalance);
