@@ -202,9 +202,8 @@ async function createCashDrawerHandler(...args: unknown[]): Promise<Response> {
   // are manager-or-above per PERMISSION_MATRIX. OPEN/CASH_IN remain available
   // to any store role (the wrapper below already enforces a valid session).
   const session = await getSessionFromRequest(request);
-  const cashShiftId = session
-    ? await getActiveShiftId(db, storeId, session.userId)
-    : null;
+  const actorId = session?.userId || userId;
+  const cashShiftId = await getActiveShiftId(db, storeId, actorId);
   if (
     (eventType === 'CLOSE' || eventType === 'CASH_OUT') &&
     (!session || !MANAGER_UP_ROLES.includes(session.role))
@@ -244,7 +243,7 @@ async function createCashDrawerHandler(...args: unknown[]): Promise<Response> {
     const logEntry = await db.cashDrawerLog.create({
     data: {
       storeId,
-      userId,
+      userId: actorId,
       shiftId: cashShiftId,
       action: eventType,
       amount: amountNum,
