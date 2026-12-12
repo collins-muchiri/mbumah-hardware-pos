@@ -30,10 +30,10 @@ For serverless PostgreSQL providers, also set `DIRECT_DATABASE_URL` (or `DIRECT_
 | `MPESA_ENVIRONMENT` | No | `mock` locally; `sandbox` or `production` for Daraja |
 | `MPESA_CALLBACK_URL` | Required for real Daraja modes | Public HTTPS callback URL for STK Push |
 | `MPESA_CALLBACK_TOKEN` | Required in production unless Basic credentials are configured | High-entropy shared callback token appended as `callback_token` |
-| `MPESA_CALLBACK_USERNAME` / `MPESA_CALLBACK_PASSWORD` | Alternative | Complete Basic credential pair checked by the callback |
+| `MPESA_CALLBACK_USERNAME` / `MPESA_CALLBACK_PASSWORD` | Alternative | Complete Basic pair, but only when a trusted ingress proxy injects the `Authorization` header |
 | `MPESA_CALLBACK_IPS` | Optional | Additional comma-separated source-IP restriction |
 
-`MPESA_ENVIRONMENT` is authoritative for endpoint selection. A production runtime must explicitly select `sandbox` or `production`; `mock` is rejected. Daraja modes require all four API credentials and an HTTPS callback URL. A real Daraja failure never falls back to a simulated payment. Production callbacks fail closed unless a shared token or complete Basic credential pair is configured. A configured IP allowlist is an additional restriction. For local development and callback testing, see [Troubleshooting and FAQ](troubleshooting-and-faq.md).
+`MPESA_ENVIRONMENT` is authoritative for endpoint selection. A production runtime must explicitly select `sandbox` or `production`; `mock` is rejected. Daraja modes require all four API credentials and an HTTPS callback URL. A real Daraja failure never falls back to a simulated payment. Production callbacks fail closed unless a shared token or complete Basic credential pair is configured. Use `MPESA_CALLBACK_TOKEN` for direct Daraja callbacks; the Basic pair works only when a trusted ingress proxy injects the `Authorization` header. Redact `callback_token` from proxy/CDN access logs and observability traces. A configured IP allowlist is an additional restriction. For local development and callback testing, see [Troubleshooting and FAQ](troubleshooting-and-faq.md).
 
 ## Optional services
 
