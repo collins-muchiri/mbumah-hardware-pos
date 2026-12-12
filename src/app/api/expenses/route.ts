@@ -12,6 +12,7 @@ import { withSessionAuth, FINANCIAL_ROLES } from '@/lib/auth';
 // `valueOf()` returns a STRING - `currentBalance - Number(expense.amount)`
 // coerced through float, and parseFloat() let NaN/dust into Decimal columns.
 import { toDec, round2 } from '@/lib/utils/financialMath';
+import { getActiveShiftId } from '@/lib/shift-cash-drawer';
 import { readJsonBody, bodyDoorRejected } from '@/lib/request-body';
 
 export const dynamic = 'force-dynamic';
@@ -249,6 +250,7 @@ async function createExpenseHandler(...args: unknown[]): Promise<Response> {
     });
 
         if (expensePaymentMethod === 'CASH') {
+      const cashShiftId = await getActiveShiftId(tx, storeId, paidBy);
       // AUDIT FIX: read-latest-row lost-update race → aggregate _sum pattern
       // (same as src/app/api/transactions/route.ts R6 remediation). The
       // latest row's balance can be stale under concurrent drawer writes.
@@ -267,6 +269,7 @@ async function createExpenseHandler(...args: unknown[]): Promise<Response> {
         data: {
           storeId,
           userId: paidBy,
+          shiftId: cashShiftId,
           action: 'CASH_OUT',
           amount: expense.amount,
           balance: round2(drawerBalanceDec.minus(toDec(expense.amount))),
