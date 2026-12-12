@@ -26,6 +26,7 @@ import { toNumber, recalculatePlanTotals, getPlanStatus, serializePlanRow, seria
 // in src/app/api/debt/route.ts.
 import { toDec, round2 } from '@/lib/utils/financialMath';
 import { readJsonBody, bodyDoorRejected } from '@/lib/request-body';
+import { getActiveShiftId } from '@/lib/shift-cash-drawer';
 
 // Typed in-transaction conflict for the optimistic claims (count 0).
 // Caught in the handler → client-facing 400 (same pattern as
@@ -324,10 +325,12 @@ async function payInstallmentHandler(...args: unknown[]): Promise<Response> {
         });
         // Task 12-c: Decimal running balance (was `Number(_sum) + payAmount`).
         const drawerBalanceDec = toDec(drawerAgg._sum.amount ?? 0);
+        const cashShiftId = await getActiveShiftId(tx, plan.storeId, session.userId);
         await tx.cashDrawerLog.create({
           data: {
             storeId: plan.storeId,
             userId: session.userId,
+            shiftId: cashShiftId,
             action: 'CASH_IN',
             amount: payNum,
             balance: round2(drawerBalanceDec.plus(payNum)),

@@ -42,6 +42,7 @@ import { refundableLinesFrom, deriveRefundRowState } from '@/lib/sale-refund-ser
 import { getVatRatePercent } from '@/lib/vat-settings';
 import { enqueueOutbox } from '@/lib/outbox';
 import { withSequenceRetry, isP2002 } from '@/lib/sequence';
+import { getActiveShiftId } from '@/lib/shift-cash-drawer';
 
 export const dynamic = 'force-dynamic';
 
@@ -1669,6 +1670,11 @@ async function createTransactionInner(
         : KES(splitCashTotal).round().toNumber();
 
     if (cashDrawerAmount > 0) {
+      // Attribute only the physical cash component to this cashier's open
+      // shift. Without an open shift the row remains explicitly unassigned
+      // and is surfaced at closeout for reconciliation.
+      const cashShiftId = await getActiveShiftId(tx, storeId, cashierId);
+
       // R6 remediation: running balance derived from the SUM of signed
       // amounts instead of read-latest-row + write - the old pattern lost
       // updates whenever two cash events ran concurrently.
@@ -1682,6 +1688,7 @@ async function createTransactionInner(
         data: {
           storeId,
           userId: cashierId,
+          shiftId: cashShiftId,
           action: 'SALE',
           amount: cashDrawerAmount,
           balance: runningBalance,

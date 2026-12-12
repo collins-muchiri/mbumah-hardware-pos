@@ -11,6 +11,7 @@ import { withSessionAuth, FINANCIAL_ROLES, getSessionFromRequest } from '@/lib/a
 // STRING - the summary reduce `sum + d.balance` used to STRING-CONCATENATE
 // (0 + Decimal("123.45") → "0123.45").
 import { toDec, round2 } from '@/lib/utils/financialMath';
+import { getActiveShiftId } from '@/lib/shift-cash-drawer';
 import { readJsonBody, bodyDoorRejected } from '@/lib/request-body';
 
 export const dynamic = 'force-dynamic';
@@ -322,6 +323,7 @@ async function recordDebtPaymentHandler(...args: unknown[]): Promise<Response> {
 
     // Record payment in cash drawer if CASH
     if (paymentMethod === 'CASH') {
+      const cashShiftId = await getActiveShiftId(tx, storeId, receivedBy || 'system');
       // R6 remediation: SUM-derived running balance (concurrency-safe).
       const drawerAgg = await tx.cashDrawerLog.aggregate({
         where: { storeId },
@@ -333,6 +335,7 @@ async function recordDebtPaymentHandler(...args: unknown[]): Promise<Response> {
         data: {
           storeId,
           userId: receivedBy || 'system',
+          shiftId: cashShiftId,
           action: 'CASH_IN',
           amount: paymentAmount,
           balance: currentBalance + paymentAmount,

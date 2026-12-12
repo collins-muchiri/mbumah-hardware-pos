@@ -364,36 +364,9 @@ async function mpesaCallbackHandler(...args: unknown[]): Promise<Response> {
             data: { status: PaymentStatus.COMPLETED, reference: data.mpesaReceiptNumber },
           });
 
-          // 4. Cash-drawer log - uses the seeded `system` user (F6-3 FK fix).
-          //    Missing system user degrades to a skip + warning, NEVER a crash.
-          const systemUser = await tx.user.findUnique({
-            where: { id: 'system' },
-            select: { id: true },
-          });
-          if (systemUser) {
-            // Running balance derived from the SUM of this shift's signed
-            // amounts (R6 remediation) instead of a read-modify-write of the
-            // "latest" row, which loses updates under concurrency.
-            const agg = await tx.cashDrawerLog.aggregate({
-              where: { storeId: mpesaTx.storeId },
-              _sum: { amount: true },
-            });
-            const runningBalance = Number(agg._sum.amount ?? 0) + Number(mpesaTx.amount);
-            await tx.cashDrawerLog.create({
-              data: {
-                storeId: mpesaTx.storeId,
-                userId: 'system',
-                action: 'SALE',
-                amount: mpesaTx.amount,
-                balance: runningBalance,
-                notes: `M-Pesa payment received - ${data.mpesaReceiptNumber}`,
-              },
-            });
-          } else {
-            console.warn(
-              '[mpesa-callback] system user missing - cash drawer entry skipped (run prisma/seed.ts)'
-            );
-          }
+          // M-Pesa is an electronic tender and never enters the physical
+          // cash drawer ledger. Its settlement is represented by the Payment
+          // row and the M-Pesa control-account journal below.
 
           // 5. Post the pending sale journal AS-IS (F6-3): the debit on the
           //    M-Pesa Account (1100) is the correct settlement account for an
