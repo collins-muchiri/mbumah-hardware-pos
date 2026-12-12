@@ -999,6 +999,7 @@ model CashDrawerLog {
   id        String   @id @default(cuid())
   storeId   String
   userId    String
+  shiftId   String?
   action    String // OPEN, CLOSE, CASH_IN, CASH_OUT, SALE, REFUND
   amount    Decimal
   balance   Decimal // Running balance
@@ -1007,10 +1008,12 @@ model CashDrawerLog {
 
   store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
   user  User  @relation(fields: [userId], references: [id])
+  shift Shift? @relation(fields: [shiftId], references: [id], onDelete: SetNull)
 
   @@index([storeId])
   @@index([userId])
   @@index([createdAt])
+  @@index([shiftId, createdAt])
   @@map("cash_drawer_logs")
 }
 
@@ -1388,6 +1391,7 @@ model Shift {
   user              User      @relation(fields: [userId], references: [id])
   storeId           String    @map("store_id")
   store             Store     @relation(fields: [storeId], references: [id])
+  cashDrawerLogs    CashDrawerLog[]
   startedAt         DateTime  @default(now()) @map("started_at")
   endedAt           DateTime? @map("ended_at")
   startingCash      Decimal   @default(0) @map("starting_cash")

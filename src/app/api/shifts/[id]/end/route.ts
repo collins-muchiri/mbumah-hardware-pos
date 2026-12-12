@@ -8,8 +8,9 @@ import { withSessionAuth, getSessionFromRequest } from '@/lib/auth';
 // Task 12-c: canonical financial math (HALF_UP 2dp). The expected-cash chain
 // previously mixed Number()-coerced Prisma Decimals in float arithmetic;
 // now every leg is an exact Decimal accumulator. FORMULA UNCHANGED:
-//   expectedCash = startingCash + Σ cash sale payments + Σ CASH_IN − Σ CASH_OUT
-// (REFUND rows remain intentionally excluded per the audit spec).
+//   expectedCash = startingCash + cash SALE + CASH_IN - CASH_OUT + signed REFUND.
+// CashDrawerLog rows link to a shift; legacy unlinked rows are scoped to the
+// same cashier and shift time window. Historic M-Pesa callback entries are excluded.
 import { toDec, round2 } from '@/lib/utils/financialMath';
 import { readJsonBody, bodyDoorRejected } from '@/lib/request-body';
 
@@ -33,6 +34,7 @@ interface ShiftCashBreakdown {
   salesCash: number;
   cashIn: number;
   cashOut: number;
+  cashRefund: number;
   expectedCash: number;
   countedCash: number;
   difference: number;
@@ -50,7 +52,9 @@ interface ShiftCashBreakdown {
  * Shared with the X-read endpoint (src/app/api/shifts/[id]/xread/route.ts).
  */
 async function computeShiftCashBreakdown(
+  shiftId: string,
   storeId: string,
+  userId: string,
   startingCash: number,
   windowEnd: Date,
   windowStart: Date
@@ -60,7 +64,14 @@ async function computeShiftCashBreakdown(
     where: {
       storeId,
       createdAt: { gte: windowStart, lte: windowEnd },
-      action: { in: ['SALE', 'CASH_IN', 'CASH_OUT'] },
+      OR: [
+        { shiftId },
+        { shiftId: null, userId },
+      ],
+      action: { in: ['SALE', 'CASH_IN', 'CASH_OUT', 'REFUND'] },
+      // Preserve old records without counting the historic M-Pesa-as-cash
+      // defect in physical till reconciliation. The ledger itself is untouched.
+      NOT: { notes: { startsWith: 'M-Pesa payment received' } },
     },
     _sum: { amount: true },
   });
@@ -68,18 +79,23 @@ async function computeShiftCashBreakdown(
   const sumFor = (action: string): ReturnType<typeof toDec> =>
     toDec(drawerSums.find((row) => row.action === action)?._sum.amount ?? 0);
 
-  // Task 12-c: Decimal accumulators (was Number()-coerced floats).
   const salesCashDec = sumFor('SALE');
   const cashInDec = sumFor('CASH_IN');
   const cashOutDec = sumFor('CASH_OUT');
+  const cashRefundDec = sumFor('REFUND'); // Refund rows are already signed negative.
   const startingCashDec = toDec(startingCash);
-  const expectedCashDec = startingCashDec.plus(salesCashDec).plus(cashInDec).minus(cashOutDec);
+  const expectedCashDec = startingCashDec
+    .plus(salesCashDec)
+    .plus(cashInDec)
+    .minus(cashOutDec)
+    .plus(cashRefundDec);
 
   return {
     startingCash: round2(startingCashDec),
     salesCash: round2(salesCashDec),
     cashIn: round2(cashInDec),
     cashOut: round2(cashOutDec),
+    cashRefund: round2(cashRefundDec),
     expectedCash: round2(expectedCashDec),
     countedCash: 0,
     difference: 0,
@@ -171,7 +187,9 @@ async function endShiftHandler(...args: unknown[]): Promise<Response> {
   // Task 12-c: money coerced + rounded via Decimal (HALF_UP 2dp).
   const startingCashValue = round2(toDec(shift.startingCash));
   const breakdown = await computeShiftCashBreakdown(
+    shift.id,
     shift.storeId,
+    shift.userId,
     startingCashValue,
     endedAt,
     shift.startedAt

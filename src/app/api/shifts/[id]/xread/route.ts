@@ -70,6 +70,7 @@ async function xreadShiftHandler(...args: unknown[]): Promise<Response> {
     select: {
       id: true,
       storeId: true,
+      userId: true,
       startedAt: true,
       endedAt: true,
       startingCash: true,
@@ -98,7 +99,12 @@ async function xreadShiftHandler(...args: unknown[]): Promise<Response> {
     where: {
       storeId: shift.storeId,
       createdAt: { gte: shift.startedAt, lte: windowEnd },
-      action: { in: ['SALE', 'CASH_IN', 'CASH_OUT'] },
+      OR: [
+        { shiftId: shift.id },
+        { shiftId: null, userId: shift.userId },
+      ],
+      action: { in: ['SALE', 'CASH_IN', 'CASH_OUT', 'REFUND'] },
+      NOT: { notes: { startsWith: 'M-Pesa payment received' } },
     },
     _sum: { amount: true },
   });
@@ -106,12 +112,16 @@ async function xreadShiftHandler(...args: unknown[]): Promise<Response> {
   const sumFor = (action: string): ReturnType<typeof toDec> =>
     toDec(drawerSums.find((row) => row.action === action)?._sum.amount ?? 0);
 
-  // Task 12-c: Decimal accumulators (was Number()-coerced floats).
   const salesCash = round2(sumFor('SALE'));
   const cashIn = round2(sumFor('CASH_IN'));
   const cashOut = round2(sumFor('CASH_OUT'));
+  const cashRefund = round2(sumFor('REFUND')); // Signed negative cash out.
   const expectedCash = round2(
-    toDec(startingCash).plus(sumFor('SALE')).plus(sumFor('CASH_IN')).minus(sumFor('CASH_OUT'))
+    toDec(startingCash)
+      .plus(sumFor('SALE'))
+      .plus(sumFor('CASH_IN'))
+      .minus(sumFor('CASH_OUT'))
+      .plus(sumFor('REFUND'))
   );
 
   // v2.6.0 BLIND CLOSEOUT (see file header): expectedCash and the
@@ -134,6 +144,7 @@ async function xreadShiftHandler(...args: unknown[]): Promise<Response> {
       salesCash,
       cashIn,
       cashOut,
+      cashRefund,
       // Blind closeout: hidden (null) for non-owner roles - a cashier must
       // count the drawer without knowing the expected figure.
       expectedCash: blind ? null : expectedCash,

@@ -166,6 +166,7 @@ async function createShiftHandler(...args: unknown[]): Promise<Response> {
       data: {
         storeId,
         userId,
+        shiftId: newShift.id,
         action: 'SHIFT_OPEN',
         amount: openingCash,
         balance: priorBalance + openingCash,
