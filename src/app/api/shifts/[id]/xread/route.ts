@@ -33,6 +33,7 @@ import { withSessionAuth, getSessionFromRequest, OWNER_ROLES } from '@/lib/auth'
 //   expectedCash = startingCash + SUM(SALE) + SUM(CASH_IN) - SUM(CASH_OUT)
 // (REFUND rows remain intentionally excluded per the audit spec.)
 import { toDec, round2 } from '@/lib/utils/financialMath';
+import { calculateShiftCashTotals } from '@/lib/shift-cash';
 
 export const dynamic = 'force-dynamic';
 
@@ -97,22 +98,31 @@ async function xreadShiftHandler(...args: unknown[]): Promise<Response> {
     by: ['action'],
     where: {
       storeId: shift.storeId,
-      createdAt: { gte: shift.startedAt, lte: windowEnd },
-      action: { in: ['SALE', 'CASH_IN', 'CASH_OUT'] },
+      shiftId: shift.id,
+      action: { in: ['SALE', 'CASH_IN', 'CASH_OUT', 'REFUND'] },
     },
     _sum: { amount: true },
   });
 
-  const sumFor = (action: string): ReturnType<typeof toDec> =>
-    toDec(drawerSums.find((row) => row.action === action)?._sum.amount ?? 0);
-
-  // Task 12-c: Decimal accumulators (was Number()-coerced floats).
-  const salesCash = round2(sumFor('SALE'));
-  const cashIn = round2(sumFor('CASH_IN'));
-  const cashOut = round2(sumFor('CASH_OUT'));
-  const expectedCash = round2(
-    toDec(startingCash).plus(sumFor('SALE')).plus(sumFor('CASH_IN')).minus(sumFor('CASH_OUT'))
+  const actions = Object.fromEntries(
+    drawerSums.map((row) => [row.action, row._sum.amount ?? 0]),
   );
+  const totals = calculateShiftCashTotals(startingCash, actions);
+
+  // Do not guess which concurrent shift owned historical/unassigned cash.
+  // Expose its signed movement total and count as an explicit closeout exception.
+  const unassigned = await db.cashDrawerLog.aggregate({
+    where: {
+      storeId: shift.storeId,
+      shiftId: null,
+      createdAt: { gte: shift.startedAt, lte: windowEnd },
+      action: { in: ['SALE', 'CASH_IN', 'CASH_OUT', 'REFUND'] },
+    },
+    _sum: { amount: true },
+    _count: { _all: true },
+  });
+  const unassignedMovementAmount = round2(toDec(unassigned._sum.amount ?? 0));
+  const unassignedMovementCount = unassigned._count._all;
 
   // v2.6.0 BLIND CLOSEOUT (see file header): expectedCash and the
   // counted-vs-expected difference are null unless the caller is
@@ -131,12 +141,17 @@ async function xreadShiftHandler(...args: unknown[]): Promise<Response> {
       startedAt: shift.startedAt.toISOString(),
       windowEnd: windowEnd.toISOString(),
       startingCash,
-      salesCash,
-      cashIn,
-      cashOut,
+      salesCash: totals.salesCash,
+      cashIn: totals.cashIn,
+      cashOut: totals.cashOut,
+      refundCash: totals.refundCash,
+      unassignedMovementAmount,
+      unassignedMovementCount,
+      cashReconciliationStatus:
+        unassignedMovementCount > 0 ? 'REQUIRES_RECONCILIATION' : 'ATTRIBUTED',
       // Blind closeout: hidden (null) for non-owner roles - a cashier must
       // count the drawer without knowing the expected figure.
-      expectedCash: blind ? null : expectedCash,
+      expectedCash: blind ? null : totals.expectedCash,
       // Only present once the Z-read (shift end) has been performed.
       // Task 12-c: Decimal-coerced, rounded emits (was Number()).
       countedCash: shift.countedCash === null ? null : round2(toDec(shift.countedCash)),
