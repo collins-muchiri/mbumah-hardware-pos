@@ -10,6 +10,7 @@ export interface MpesaCallbackAuthInput {
   callbackPassword?: string;
   remoteIp?: string | null;
   allowedIps?: string;
+  trustedProxy?: boolean;
 }
 export type MpesaCallbackAuthDecision =
   | { authorized: true }
@@ -65,6 +66,16 @@ export function authorizeMpesaCallback(input: MpesaCallbackAuthInput): MpesaCall
 
   const allowedIps = (input.allowedIps ?? '').split(',').map((v) => v.trim()).filter(Boolean);
   if (allowedIps.length > 0) {
+    // Forwarded-IP headers are attacker-controlled unless a known ingress
+    // proxy strips inbound copies and writes its own value. Never use them
+    // as an authentication signal without this explicit deployment contract.
+    if (!input.trustedProxy) {
+      return {
+        authorized: false,
+        status: 503,
+        reason: 'callback_ip_allowlist_requires_trusted_proxy',
+      };
+    }
     const ip = input.remoteIp?.trim() ?? '';
     if (!ip || !allowedIps.includes(ip)) {
       return { authorized: false, status: 403, reason: 'callback_ip_not_allowed' };
