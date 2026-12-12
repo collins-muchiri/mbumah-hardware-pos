@@ -524,10 +524,10 @@ jobs:
       - name: Check CI status
         run: |
           if [ "${{ needs.lint.result }}" != "success" ] || \
-             [ "${{ needs.typecheck-baseline.result }}" != "success" ] || \
+             [ "${{ needs['typecheck-baseline'].result }}" != "success" ] || \
              [ "${{ needs.security.result }}" != "success" ] || \
              [ "${{ needs.test.result }}" != "success" ]; then
-            echo "CI failed: lint=${{ needs.lint.result }} typecheck-baseline=${{ needs.typecheck-baseline.result }} advisory-typecheck=${{ needs.typecheck.result }} security=${{ needs.security.result }} test=${{ needs.test.result }}"
+            echo "CI failed: lint=${{ needs.lint.result }} typecheck-baseline=${{ needs['typecheck-baseline'].result }} advisory-typecheck=${{ needs.typecheck.result }} security=${{ needs.security.result }} test=${{ needs.test.result }}"
             exit 1
           fi
           echo "All CI checks passed ✅"
