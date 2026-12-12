@@ -39,6 +39,7 @@ interface ShiftCashBreakdown {
   /** Store-window movements that could not be safely attributed to a shift. */
   unassignedMovementAmount: number;
   unassignedMovementCount: number;
+  cashReconciliationStatus: 'ATTRIBUTED' | 'REQUIRES_RECONCILIATION';
   expectedCash: number;
   countedCash: number;
   difference: number;
@@ -46,14 +47,11 @@ interface ShiftCashBreakdown {
 }
 
 /**
- * AUDIT FIX: shift.totalSales was never written anywhere, so the old
- * `expected = startingCash + totalSales (= 0)` made cashDifference fiction.
- * CashDrawerLog has no shiftId (schema ~803-809) - the drawer contribution of
- * a shift is derived by windowing on storeId + createdAt within
- * [shift.startedAt, now], using the audit-approved formula:
- *   expectedCash = startingCash + SUM(SALE) + SUM(CASH_IN) - SUM(CASH_OUT)
- * (REFUND rows are intentionally excluded per the audit spec.)
- * Shared with the X-read endpoint (src/app/api/shifts/[id]/xread/route.ts).
+ * Shift cash is reconciled from drawer rows linked to this exact shiftId.
+ * Legacy/unassigned movements are reported separately instead of being
+ * assigned by timestamp (concurrent cashier shifts may overlap). Formula:
+ *   expectedCash = startingCash + SALE + CASH_IN - CASH_OUT + signed REFUND
+ * Refund rows are negative signed movements; electronic M-Pesa is not drawer cash.
  */
 async function computeShiftCashBreakdown(
   shiftId: string,
@@ -97,6 +95,8 @@ async function computeShiftCashBreakdown(
     ...totals,
     unassignedMovementAmount: round2(toDec(unassigned._sum.amount ?? 0)),
     unassignedMovementCount: unassigned._count._all,
+    cashReconciliationStatus:
+      unassigned._count._all > 0 ? 'REQUIRES_RECONCILIATION' : 'ATTRIBUTED',
     countedCash: 0,
     difference: 0,
     windowEnd: windowEnd.toISOString(),
@@ -285,8 +285,9 @@ async function endShiftHandler(...args: unknown[]): Promise<Response> {
     totalTransactions: updatedShift.totalTransactions,
     status: updatedShift.status,
     notes: updatedShift.notes,
-    // AUDIT FIX: full Z-read breakdown in the response (startingCash,
-    // salesCash, cashIn, cashOut, expectedCash, countedCash, difference).
+    // Unassigned or legacy drawer movements keep this closeout explicitly
+    // provisional; do not present its variance as fully reconciled.
+    cashReconciliationStatus: breakdown.cashReconciliationStatus,
     cashBreakdown: breakdown,
     createdAt: updatedShift.createdAt.toISOString(),
     updatedAt: updatedShift.updatedAt.toISOString(),
