@@ -1,11 +1,12 @@
 // GET/PUT/DELETE /api/purchase-orders/[id]
 
 import { type NextRequest } from 'next/server';
+import { createHash } from 'node:crypto';
 import { db } from '@/lib/db';
 import { systemLog, withErrorBoundary } from '@/lib/logger';
 import { LogSeverity, LogComponent } from '@/lib/types';
 import { calculateWeightedAverageCost, recordGoodsReceiptEntry } from '@/lib/account-helper';
-import { isPostgres } from '@/lib/sequence';
+import { isP2002, isPostgres } from '@/lib/sequence';
 import { requireStoreAccess, type AuthSession } from '@/lib/auth';
 // v2.250.0: the gate's reader lives with the org wires' own (the auth
 // module never exported it — the build caught the import's address).
@@ -177,6 +178,7 @@ async function updatePurchaseOrderHandler(
     notes?: string;
     action?: string;
     receivedItems?: { itemId: string; receivedQty: number }[];
+    receiptNotes?: string;
   } = {};
   try {
     body = await request.json();
@@ -302,205 +304,78 @@ async function updatePurchaseOrderHandler(
     return Response.json({ success: true, data: purchaseOrder });
   }
 
-  // Receive items (Goods Receipt Note)
-  if (body.action === 'receive' && body.receivedItems) {
-    if (existing.status === 'CANCELLED') {
+  // Receive items (Goods Receipt Note). The Idempotency-Key is generated
+  // by the receiving screen and kept stable for retries of the same submission.
+  if (body.action === 'receive') {
+    const idempotencyKey = request.headers.get('Idempotency-Key')?.trim() ?? '';
+    if (!/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
       return Response.json(
-        { success: false, error: 'Cannot receive items for a cancelled purchase order.' },
-        { status: 400 }
+        { success: false, error: 'A valid Idempotency-Key header (16-128 characters) is required for goods receipts.' },
+        { status: 400 },
       );
     }
 
-    if (existing.status !== 'CONFIRMED' && existing.status !== 'PARTIALLY_RECEIVED') {
+    if (!Array.isArray(body.receivedItems) || body.receivedItems.length === 0) {
       return Response.json(
-        { success: false, error: 'Can only receive items for CONFIRMED or PARTIALLY_RECEIVED orders.' },
-        { status: 400 }
+        { success: false, error: 'At least one goods-receipt line is required.' },
+        { status: 400 },
       );
     }
 
-    const receivedItems: { itemId: string; receivedQty: number }[] = body.receivedItems;
-    // F1-3/SYS-2: receiving identity from the session (was body-supplied).
-    const receivedById = session.userId;
-
-    // Track the received value for the GRN journal (F1-1).
-    let receivedGrossValue = 0;
-
-    const result = await db.$transaction(async (tx) => {
-      for (const recv of receivedItems) {
-        const item = existing.items.find((i) => i.id === recv.itemId);
-        if (!item) continue;
-
-        if (recv.receivedQty <= 0) continue;
-
-        // F1-2 remediation: OPTIMISTIC CAS on receivedQty. The old code read
-        // the item OUTSIDE the tx and wrote an absolute value inside - two
-        // concurrent GRNs both read receivedQty=0 and both wrote 5 while the
-        // stock side (atomic increments) added 10. Now the update is guarded
-        // by the pre-read value as an optimistic token; on contention we
-        // re-read inside the tx and retry once, else 409. The over-receipt
-        // guard therefore validates against CURRENT data.
-        let current = item;
-        let claimed = await tx.purchaseOrderItem.updateMany({
-          where: { id: recv.itemId, receivedQty: current.receivedQty },
-          data: { receivedQty: { increment: recv.receivedQty } },
-        });
-        if (claimed.count === 0) {
-          current = (await tx.purchaseOrderItem.findUnique({ where: { id: recv.itemId } })) ?? item;
-          if (Number(current.receivedQty) + recv.receivedQty > Number(current.quantity)) {
-            throw new Error(`Cannot receive more than ordered for item ${item.productName}. Ordered: ${current.quantity}, Already received: ${current.receivedQty}, Attempting: ${recv.receivedQty}`);
-          }
-          claimed = await tx.purchaseOrderItem.updateMany({
-            where: { id: recv.itemId, receivedQty: current.receivedQty },
-            data: { receivedQty: { increment: recv.receivedQty } },
-          });
-          if (claimed.count === 0) {
-            throw Object.assign(new Error(`Concurrent goods receipt detected for ${item.productName}. Retry.`), { statusCode: 409 });
-          }
-        }
-        const baseReceivedQty = Number(current.receivedQty);
-
-        const newReceivedQty = baseReceivedQty + recv.receivedQty;
-        if (newReceivedQty > Number(current.quantity)) {
-          throw new Error(`Cannot receive more than ordered for item ${item.productName}. Ordered: ${current.quantity}, Already received: ${baseReceivedQty}, Attempting: ${recv.receivedQty}`);
-        }
-
-        receivedGrossValue += Number(recv.receivedQty) * Number(item.unitCost);
-
-        // F1-7 remediation: atomic WAC blend
-        // On PostgreSQL the quantity increment and the weighted-average-cost
-        // recompute happen in ONE statement, so two concurrent receipts can
-        // no longer blend from the same base and last-write-wins each other's
-        // cost (systematic COGS corruption). SQLite (tests) keeps the
-        // find-then-update path - single-writer there.
-        if (isPostgres()) {
-          await tx.$executeRaw`
-            UPDATE "products" SET
-              "quantityInStock" = "quantityInStock" + ${recv.receivedQty},
-              "costPrice" = CASE
-                WHEN ("quantityInStock" + ${recv.receivedQty}) > 0
-                THEN (("quantityInStock" * "costPrice") + (${recv.receivedQty} * ${Number(item.unitCost)}::float8))
-                     / ("quantityInStock" + ${recv.receivedQty})
-                ELSE "costPrice"
-              END
-            WHERE "id" = ${item.productId}
-          `;
-        } else {
-          const productBefore = await tx.product.findUnique({
-            where: { id: item.productId },
-            select: { quantityInStock: true, costPrice: true, name: true, sku: true },
-          });
-
-          if (!productBefore) {
-            throw new Error(`Product ${item.productId} not found during GRN receive.`);
-          }
-
-          const wac = calculateWeightedAverageCost({
-            currentStock: productBefore.quantityInStock,
-            currentWac: productBefore.costPrice,
-            incomingStock: recv.receivedQty,
-            incomingUnitCost: item.unitCost,
-          });
-
-          await tx.product.update({
-            where: { id: item.productId },
-            data: {
-              quantityInStock: { increment: recv.receivedQty },
-              costPrice: wac.newWac,
-            },
-          });
-        }
-
-        // Update warehouse stock
-        const warehouseStock = await tx.warehouseStock.findUnique({
-          where: {
-            storeId_productId_warehouse: {
-              storeId: existing.storeId,
-              productId: item.productId,
-              warehouse: 'RECEIVING',
-            },
-          },
-        });
-
-        if (warehouseStock) {
-          await tx.warehouseStock.update({
-            where: { id: warehouseStock.id },
-            data: { quantity: { increment: recv.receivedQty } },
-          });
-        } else {
-          await tx.warehouseStock.create({
-            data: {
-              storeId: existing.storeId,
-              productId: item.productId,
-              warehouse: 'RECEIVING',
-              quantity: recv.receivedQty,
-            },
-          });
-        }
-
-        // Create stock movement
-        await tx.stockMovement.create({
-          data: {
-            storeId: existing.storeId,
-            productId: item.productId,
-            movementType: 'PURCHASE',
-            quantity: recv.receivedQty,
-            referenceId: existing.id,
-            notes: `Received from PO ${existing.poNumber}`,
-          },
-        });
+    const receivedItems: { itemId: string; receivedQty: number }[] = [];
+    const seenItemIds = new Set<string>();
+    for (const line of body.receivedItems) {
+      const itemId = typeof line?.itemId === 'string' ? line.itemId.trim() : '';
+      const receivedQty = Number(line?.receivedQty);
+      if (!itemId || !Number.isFinite(receivedQty) || receivedQty <= 0) {
+        return Response.json(
+          { success: false, error: 'Every goods-receipt line requires an item ID and a finite positive quantity.' },
+          { status: 400 },
+        );
       }
+      if (seenItemIds.has(itemId)) {
+        return Response.json(
+          { success: false, error: `Purchase-order item ${itemId} appears more than once. Combine its quantity into one line.` },
+          { status: 400 },
+        );
+      }
+      seenItemIds.add(itemId);
+      if (!existing.items.some((item) => item.id === itemId)) {
+        return Response.json(
+          { success: false, error: 'A goods-receipt line does not belong to this purchase order.' },
+          { status: 400 },
+        );
+      }
+      receivedItems.push({ itemId, receivedQty });
+    }
 
-      // F1-1 remediation: post the goods-receipt journal
-      // Dr Inventory (+ input VAT recovery) / Cr Accounts Payable - in the
-      // SAME transaction as the stock writes. Previously the buy side never
-      // touched the GL: Accounts Payable was never used and the Inventory
-      // account was only ever CREDITED by COGS, drifting it negative.
-      if (receivedGrossValue > 0) {
-        const store = await tx.store.findUnique({
-          where: { id: existing.storeId },
-          select: { organizationId: true },
-        });
-        // v2.8.0: input VAT follows the admin-controlled rate.
-        const grnVatRate = await getVatRatePercent();
-        await recordGoodsReceiptEntry(tx, {
-          organizationId: store?.organizationId || 'org_mbumah',
+    const canonicalLines = [...receivedItems]
+      .sort((a, b) => a.itemId.localeCompare(b.itemId))
+      .map((line) => ({ itemId: line.itemId, receivedQty: line.receivedQty }));
+    const requestHash = createHash('sha256')
+      .update(JSON.stringify({ purchaseOrderId: id, lines: canonicalLines }))
+      .digest('hex');
+
+    // Idempotency lookup happens before PO status/outstanding checks so that a
+    // valid retry after a successful full receipt still returns the original
+    // GRN rather than failing because the PO is now RECEIVED.
+    const priorReceipt = await db.goodsReceipt.findUnique({
+      where: {
+        storeId_idempotencyKey: {
           storeId: existing.storeId,
-          poId: existing.id,
-          poNumber: existing.poNumber,
-          grossAmount: receivedGrossValue,
-          vatRate: grnVatRate,
-          receivedById,
-        });
+          idempotencyKey,
+        },
+      },
+      include: { lines: true },
+    });
+    if (priorReceipt) {
+      if (priorReceipt.purchaseOrderId !== id || priorReceipt.requestHash !== requestHash) {
+        return Response.json(
+          { success: false, error: 'This Idempotency-Key was already used for a different purchase order or receipt payload.' },
+          { status: 409 },
+        );
       }
-
-      // Check if all items are fully received
-      const allItems = await tx.purchaseOrderItem.findMany({
-        where: { purchaseOrderId: id },
-      });
-
-      const allReceived = allItems.every((item) => Number(item.receivedQty) >= Number(item.quantity));
-      const anyReceived = allItems.some((item) => Number(item.receivedQty) > 0);
-
-      let newStatus = existing.status;
-      if (allReceived) {
-        newStatus = 'RECEIVED';
-      } else if (anyReceived) {
-        newStatus = 'PARTIALLY_RECEIVED';
-      }
-
-      const updatePayload: Record<string, unknown> = { status: newStatus };
-
-      if (allReceived) {
-        updatePayload.receivedById = receivedById;
-        updatePayload.receivedAt = new Date();
-      }
-
-      await tx.purchaseOrder.update({
-        where: { id },
-        data: updatePayload,
-      });
-
-      return tx.purchaseOrder.findUnique({
+      const replayOrder = await db.purchaseOrder.findUnique({
         where: { id },
         include: {
           supplier: { select: { id: true, name: true } },
@@ -510,7 +385,286 @@ async function updatePurchaseOrderHandler(
           receivedBy: { select: { id: true, name: true } },
         },
       });
-    });
+      return Response.json({
+        success: true,
+        idempotentReplay: true,
+        data: replayOrder,
+        goodsReceipt: priorReceipt,
+      });
+    }
+
+    if (existing.status === 'CANCELLED') {
+      return Response.json(
+        { success: false, error: 'Cannot receive items for a cancelled purchase order.' },
+        { status: 400 },
+      );
+    }
+
+    if (existing.status !== 'CONFIRMED' && existing.status !== 'PARTIALLY_RECEIVED') {
+      return Response.json(
+        { success: false, error: 'Can only receive items for CONFIRMED or PARTIALLY_RECEIVED orders.' },
+        { status: 400 },
+      );
+    }
+
+    for (const recv of receivedItems) {
+      const item = existing.items.find((candidate) => candidate.id === recv.itemId);
+      if (!item) continue;
+      const outstanding = Number(item.quantity) - Number(item.receivedQty);
+      if (recv.receivedQty > outstanding) {
+        return Response.json(
+          { success: false, error: `Cannot receive more than the outstanding quantity for ${item.productName}. Remaining: ${outstanding}, attempting: ${recv.receivedQty}.` },
+          { status: 400 },
+        );
+      }
+    }
+
+    const receivedById = session.userId;
+    let receivedGrossValue = 0;
+
+    let result: {
+      purchaseOrder: NonNullable<Awaited<ReturnType<typeof db.purchaseOrder.findUnique>>>;
+      goodsReceipt: { id: string; lines: unknown[] } | null;
+    };
+
+    try {
+      result = await db.$transaction(async (tx) => {
+        const goodsReceipt = await tx.goodsReceipt.create({
+          data: {
+            storeId: existing.storeId,
+            purchaseOrderId: existing.id,
+            receivedById,
+            idempotencyKey,
+            requestHash,
+            notes: body.receiptNotes || null,
+          },
+        });
+
+        for (const recv of receivedItems) {
+          const item = existing.items.find((candidate) => candidate.id === recv.itemId);
+          if (!item) {
+            throw new Error('A goods-receipt line no longer belongs to this purchase order.');
+          }
+
+          // Optimistic compare-and-swap protects the cumulative PO quantity.
+          // Receipt creation, quantity claim, stock/WAC, warehouse, line,
+          // movement and journal are one database transaction.
+          let current = item;
+          let claimed = await tx.purchaseOrderItem.updateMany({
+            where: { id: recv.itemId, receivedQty: current.receivedQty },
+            data: { receivedQty: { increment: recv.receivedQty } },
+          });
+          if (claimed.count === 0) {
+            current = (await tx.purchaseOrderItem.findUnique({ where: { id: recv.itemId } })) ?? item;
+            if (Number(current.receivedQty) + recv.receivedQty > Number(current.quantity)) {
+              throw new Error(`Cannot receive more than ordered for item ${item.productName}. Ordered: ${current.quantity}, Already received: ${current.receivedQty}, Attempting: ${recv.receivedQty}`);
+            }
+            claimed = await tx.purchaseOrderItem.updateMany({
+              where: { id: recv.itemId, receivedQty: current.receivedQty },
+              data: { receivedQty: { increment: recv.receivedQty } },
+            });
+            if (claimed.count === 0) {
+              throw Object.assign(
+                new Error(`Concurrent goods receipt detected for ${item.productName}. Retry.`),
+                { statusCode: 409 },
+              );
+            }
+          }
+
+          const baseReceivedQty = Number(current.receivedQty);
+          const newReceivedQty = baseReceivedQty + recv.receivedQty;
+          if (newReceivedQty > Number(current.quantity)) {
+            throw new Error(`Cannot receive more than ordered for item ${item.productName}. Ordered: ${current.quantity}, Already received: ${baseReceivedQty}, Attempting: ${recv.receivedQty}`);
+          }
+
+          const lineTotal = recv.receivedQty * Number(item.unitCost);
+          receivedGrossValue += lineTotal;
+
+          // On PostgreSQL the quantity increment and WAC recompute happen in
+          // one statement; SQLite's test profile retains the single-writer path.
+          if (isPostgres()) {
+            await tx.$executeRaw`
+              UPDATE "products" SET
+                "quantityInStock" = "quantityInStock" + ${recv.receivedQty},
+                "costPrice" = CASE
+                  WHEN ("quantityInStock" + ${recv.receivedQty}) > 0
+                  THEN (("quantityInStock" * "costPrice") + (${recv.receivedQty} * ${Number(item.unitCost)}::float8))
+                       / ("quantityInStock" + ${recv.receivedQty})
+                  ELSE "costPrice"
+                END
+              WHERE "id" = ${item.productId}
+            `;
+          } else {
+            const productBefore = await tx.product.findUnique({
+              where: { id: item.productId },
+              select: { quantityInStock: true, costPrice: true, name: true, sku: true },
+            });
+            if (!productBefore) {
+              throw new Error(`Product ${item.productId} not found during GRN receive.`);
+            }
+            const wac = calculateWeightedAverageCost({
+              currentStock: productBefore.quantityInStock,
+              currentWac: productBefore.costPrice,
+              incomingStock: recv.receivedQty,
+              incomingUnitCost: item.unitCost,
+            });
+            await tx.product.update({
+              where: { id: item.productId },
+              data: {
+                quantityInStock: { increment: recv.receivedQty },
+                costPrice: wac.newWac,
+              },
+            });
+          }
+
+          const warehouseStock = await tx.warehouseStock.findUnique({
+            where: {
+              storeId_productId_warehouse: {
+                storeId: existing.storeId,
+                productId: item.productId,
+                warehouse: 'RECEIVING',
+              },
+            },
+          });
+          if (warehouseStock) {
+            await tx.warehouseStock.update({
+              where: { id: warehouseStock.id },
+              data: { quantity: { increment: recv.receivedQty } },
+            });
+          } else {
+            await tx.warehouseStock.create({
+              data: {
+                storeId: existing.storeId,
+                productId: item.productId,
+                warehouse: 'RECEIVING',
+                quantity: recv.receivedQty,
+              },
+            });
+          }
+
+          await tx.goodsReceiptLine.create({
+            data: {
+              goodsReceiptId: goodsReceipt.id,
+              purchaseOrderItemId: item.id,
+              productId: item.productId,
+              quantityReceived: recv.receivedQty,
+              unitCost: item.unitCost,
+              totalCost: lineTotal,
+            },
+          });
+
+          await tx.stockMovement.create({
+            data: {
+              idempotencyKey: `grn:${goodsReceipt.id}:${item.id}`,
+              storeId: existing.storeId,
+              productId: item.productId,
+              movementType: 'PURCHASE',
+              quantity: recv.receivedQty,
+              referenceType: 'GOODS_RECEIPT',
+              referenceId: goodsReceipt.id,
+              performedBy: receivedById,
+              notes: `Received on GRN ${goodsReceipt.id} for PO ${existing.poNumber}`,
+            },
+          });
+        }
+
+        await tx.goodsReceipt.update({
+          where: { id: goodsReceipt.id },
+          data: { grossAmount: receivedGrossValue },
+        });
+
+        if (receivedGrossValue > 0) {
+          const store = await tx.store.findUnique({
+            where: { id: existing.storeId },
+            select: { organizationId: true },
+          });
+          const grnVatRate = await getVatRatePercent();
+          await recordGoodsReceiptEntry(tx, {
+            organizationId: store?.organizationId || 'org_mbumah',
+            storeId: existing.storeId,
+            poId: existing.id,
+            goodsReceiptId: goodsReceipt.id,
+            poNumber: existing.poNumber,
+            grossAmount: receivedGrossValue,
+            vatRate: grnVatRate,
+            receivedById,
+          });
+        }
+
+        const allItems = await tx.purchaseOrderItem.findMany({
+          where: { purchaseOrderId: id },
+        });
+        const allReceived = allItems.every((item) => Number(item.receivedQty) >= Number(item.quantity));
+        const anyReceived = allItems.some((item) => Number(item.receivedQty) > 0);
+        let newStatus = existing.status;
+        if (allReceived) newStatus = 'RECEIVED';
+        else if (anyReceived) newStatus = 'PARTIALLY_RECEIVED';
+
+        const updatePayload: Record<string, unknown> = { status: newStatus };
+        if (allReceived) {
+          updatePayload.receivedById = receivedById;
+          updatePayload.receivedAt = new Date();
+        }
+        await tx.purchaseOrder.update({ where: { id }, data: updatePayload });
+
+        const purchaseOrder = await tx.purchaseOrder.findUnique({
+          where: { id },
+          include: {
+            supplier: { select: { id: true, name: true } },
+            items: { include: { product: { select: { id: true, name: true, sku: true, unitType: true } } } },
+            createdBy: { select: { id: true, name: true } },
+            approvedBy: { select: { id: true, name: true } },
+            receivedBy: { select: { id: true, name: true } },
+          },
+        });
+        const receipt = await tx.goodsReceipt.findUnique({
+          where: { id: goodsReceipt.id },
+          include: { lines: true },
+        });
+        if (!purchaseOrder) throw new Error('Purchase order disappeared during goods receipt.');
+        return { purchaseOrder, goodsReceipt: receipt };
+      });
+    } catch (error) {
+      // A simultaneous retry may win the unique tenant/key constraint while
+      // this request is processing. Re-read the committed receipt and return
+      // it only when both PO and immutable request hash match.
+      if (isP2002(error)) {
+        const replay = await db.goodsReceipt.findUnique({
+          where: {
+            storeId_idempotencyKey: {
+              storeId: existing.storeId,
+              idempotencyKey,
+            },
+          },
+          include: { lines: true },
+        });
+        if (replay) {
+          if (replay.purchaseOrderId !== id || replay.requestHash !== requestHash) {
+            return Response.json(
+              { success: false, error: 'This Idempotency-Key was already used for a different purchase order or receipt payload.' },
+              { status: 409 },
+            );
+          }
+          const replayOrder = await db.purchaseOrder.findUnique({
+            where: { id },
+            include: {
+              supplier: { select: { id: true, name: true } },
+              items: { include: { product: { select: { id: true, name: true, sku: true, unitType: true } } } },
+              createdBy: { select: { id: true, name: true } },
+              approvedBy: { select: { id: true, name: true } },
+              receivedBy: { select: { id: true, name: true } },
+            },
+          });
+          return Response.json({
+            success: true,
+            idempotentReplay: true,
+            data: replayOrder,
+            goodsReceipt: replay,
+          });
+        }
+      }
+      throw error;
+    }
 
     await systemLog({
       action: 'PURCHASE_ORDER_ITEMS_RECEIVED',
@@ -521,11 +675,17 @@ async function updatePurchaseOrderHandler(
       metadata: {
         poId: id,
         poNumber: existing.poNumber,
+        goodsReceiptId: result.goodsReceipt?.id,
+        idempotencyKey,
         receivedCount: receivedItems.length,
       },
     });
 
-    return Response.json({ success: true, data: result });
+    return Response.json({
+      success: true,
+      data: result.purchaseOrder,
+      goodsReceipt: result.goodsReceipt,
+    });
   }
 
   // Delete (only DRAFT or CANCELLED)
