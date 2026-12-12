@@ -208,7 +208,12 @@ export async function initiatePayrollB2C(req: PayrollB2CRequest): Promise<Payrol
 
   const originatorConversationId = newConversationId();
 
-  const environment = resolveMpesaEnvironment();
+  const environment = resolveMpesaEnvironment(
+    process.env.MPESA_ENVIRONMENT,
+    process.env.NODE_ENV,
+    process.env.APP_MODE,
+    process.env.MPESA_B2C_ALLOW_MOCK === 'true',
+  );
 
   // Real modes are explicit and fail closed when payroll credentials are incomplete.
   if (environment !== 'mock') {
@@ -348,7 +353,12 @@ export async function queryPayrollB2CStatus(params: {
   storeId: string;
   employeeCode: string;
 }): Promise<B2CStatusQueryResult> {
-  const environment = resolveMpesaEnvironment();
+  const environment = resolveMpesaEnvironment(
+    process.env.MPESA_ENVIRONMENT,
+    process.env.NODE_ENV,
+    process.env.APP_MODE,
+    process.env.MPESA_B2C_ALLOW_MOCK === 'true',
+  );
 
   if (environment !== 'mock') {
     assertDarajaCredentials(environment, {

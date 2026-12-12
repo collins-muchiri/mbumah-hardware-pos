@@ -93,7 +93,12 @@ export async function disburseRunViaMpesa(
 
   let mpesaEnvironment;
   try {
-    mpesaEnvironment = resolveMpesaEnvironment();
+    mpesaEnvironment = resolveMpesaEnvironment(
+      process.env.MPESA_ENVIRONMENT,
+      process.env.NODE_ENV,
+      process.env.APP_MODE,
+      process.env.MPESA_B2C_ALLOW_MOCK === 'true',
+    );
     if (mpesaEnvironment !== 'mock') {
       assertDarajaCredentials(mpesaEnvironment, {
         MPESA_CONSUMER_KEY: Boolean(process.env.MPESA_CONSUMER_KEY),
