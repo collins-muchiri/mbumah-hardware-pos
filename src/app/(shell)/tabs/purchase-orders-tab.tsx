@@ -1093,16 +1093,17 @@ function ReceiveItemsDialog({
     // the same 'nothing to receive' the payload's length says (the
     // closed pens are disabled — the two gates agree by the fill's law;
     // the pair is defense, not divergence).
-    mutationFn: (submitPlan: ReceivePlan & { idempotencyKey: string }) => {
+    mutationFn: (submitPlan: ReceivePlan) => {
       if (!purchaseOrder) throw new Error('No PO selected');
       const receivedItems = Object.entries(receivedQtys)
         .filter(([, qty]) => parseFloat(qty) > 0)
         .map(([itemId, qty]) => ({ itemId, receivedQty: parseFloat(qty) }));
       if (receivedItems.length === 0 || submitPlan.empty) throw new Error('No items to receive');
+      const idempotencyKey = getReceiveIdempotencyKey();
       return purchaseOrdersApi.receiveItems(
         purchaseOrder.id,
         receivedItems,
-        submitPlan.idempotencyKey,
+        idempotencyKey,
         user?.id || undefined
       );
     },
@@ -1156,11 +1157,7 @@ function ReceiveItemsDialog({
 
     // v2.428.0 — the plan rides the submit: the pens' truth at the
     // press, computed over the same wire the validation loop just read.
-    const idempotencyKey = getReceiveIdempotencyKey();
-    receiveMutation.mutate({
-      ...describeReceivePlan(purchaseOrder.items, receivedQtys),
-      idempotencyKey,
-    });
+    receiveMutation.mutate(describeReceivePlan(purchaseOrder.items, receivedQtys));
   };
 
   if (!purchaseOrder?.items) return null;
@@ -1170,10 +1167,7 @@ function ReceiveItemsDialog({
   // same one-home helpers, so "fill everything" and "clear everything"
   // can never disagree with what a single row shows.
   const openLines = items.filter((item) => item.quantity - item.receivedQty > 0);
-  const fillAllRemaining = () => {
-    clearReceiveIdempotencyKey();
-    setReceivedQtys(buildReceiveInitials(items));
-  };
+  const fillAllRemaining = () => setReceivedQtys(buildReceiveInitials(items));
   const clearAllPens = () =>
     setReceivedQtys(Object.fromEntries(items.map((item) => [item.id, '0'])));
   const plan = describeReceivePlan(items, receivedQtys);
@@ -1257,7 +1251,10 @@ function ReceiveItemsDialog({
                 size="sm"
                 className="h-7 px-2 text-xs"
                 data-testid="receive-fill-all"
-                onClick={fillAllRemaining}
+                onClick={() => {
+                  clearReceiveIdempotencyKey();
+                  fillAllRemaining();
+                }}
               >
                 <ListChecks className="mr-1 h-3.5 w-3.5" />
                 Fill all remaining
