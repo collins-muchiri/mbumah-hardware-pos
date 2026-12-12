@@ -51,7 +51,7 @@ async function paymentsSweeperHandler(...args: unknown[]): Promise<Response> {
     const cutoff = new Date(Date.now() - STALE_AFTER_MINUTES * 60_000);
 
     const stale = await db.mpesaTransaction.findMany({
-      where: { status: 'PENDING', createdAt: { lt: cutoff } },
+      where: { status: { in: ['PENDING', 'PROCESSING'] }, callbackReceived: false, createdAt: { lt: cutoff } },
       orderBy: { createdAt: 'asc' },
       take: BATCH_LIMIT,
       select: {
@@ -59,6 +59,7 @@ async function paymentsSweeperHandler(...args: unknown[]): Promise<Response> {
         storeId: true,
         checkoutRequestId: true,
         transactionId: true,
+        status: true,
         createdAt: true,
       },
     });
@@ -79,9 +80,31 @@ async function paymentsSweeperHandler(...args: unknown[]): Promise<Response> {
       : [];
     const pendingSaleIds = new Set(pendingSales.map((s) => s.id));
 
+    const staleProcessing = stale.filter((txn) => txn.status === 'PROCESSING');
+    for (const txn of staleProcessing) {
+      // Do not mark an in-flight Daraja request failed simply because its
+      // callback is late. A provider query plus the authoritative settlement
+      // or compensation service must decide its terminal outcome.
+      await systemLog({
+        action: 'MPESA_STK_REQUIRES_RECONCILIATION',
+        component: LogComponent.PAYMENT,
+        severity: LogSeverity.WARN,
+        message: 'Stale PROCESSING M-Pesa transaction has no callback; retained for provider verification and reconciliation.',
+        storeId: txn.storeId,
+        metadata: {
+          mpesaTransactionId: txn.id,
+          checkoutRequestId: txn.checkoutRequestId,
+          transactionId: txn.transactionId,
+          ageMinutes: Math.round((Date.now() - txn.createdAt.getTime()) / 60_000),
+        },
+      });
+    }
+
     const toExpire = stale.filter(
       (t): t is (typeof t) & { transactionId: string } =>
-        Boolean(t.transactionId) && pendingSaleIds.has(t.transactionId as string),
+        t.status === 'PENDING' &&
+        Boolean(t.transactionId) &&
+        pendingSaleIds.has(t.transactionId as string),
     );
 
     let cancelled = 0;
@@ -129,6 +152,7 @@ async function paymentsSweeperHandler(...args: unknown[]): Promise<Response> {
         examined: stale.length,
         cancelled,
         salesFailed,
+        retainedForReconciliation: staleProcessing.length,
         staleAfterMinutes: STALE_AFTER_MINUTES,
         cutoffIso: cutoff.toISOString(),
       },
