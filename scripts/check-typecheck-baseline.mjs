@@ -46,10 +46,11 @@ for (const match of output.matchAll(diagnosticPattern)) {
 
 const compilerErrorLines = output.split(/\r?\n/).filter((line) => /error TS\d+/.test(line));
 if (compilerErrorLines.length !== parsed) {
+  const classifiable = /^.+\(\d+,\d+\): error TS\d+: .+$/;
   console.error(
     `Unable to classify all compiler diagnostics: parsed ${parsed} of ${compilerErrorLines.length}.`,
   );
-  console.error(compilerErrorLines.filter((line) => !diagnosticPattern.test(line)).slice(0, 20).join('\n'));
+  console.error(compilerErrorLines.filter((line) => !classifiable.test(line)).slice(0, 20).join('\n'));
   process.exit(2);
 }
 if (result.status !== 0 && parsed === 0) {
