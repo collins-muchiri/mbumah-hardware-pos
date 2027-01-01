@@ -135,3 +135,9 @@ See [SUPPORT.md](SUPPORT.md) for help channels and how to report a problem. Secu
 ## License
 
 This project is licensed under the terms found in [LICENSE](LICENSE).
+
+## Research and validation evidence
+
+- [Evidence-led case study](docs/EVIDENCE_CASE_STUDY.md): Executed standalone SQLite business-invariant reference; POS integration not validated.
+- [Reproducible experiment](docs/evidence_experiment.py) and [improvement register](docs/improvement_register.csv).
+- Results are bounded to the documented experiment; production impact is not claimed.

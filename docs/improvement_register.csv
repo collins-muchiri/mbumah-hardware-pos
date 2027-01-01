@@ -1,0 +1,4 @@
+id,indicator,baseline_date,baseline,proposed_target,next_action,status,commit_sha,retest_date,observed_retest,delta,reviewer,evidence_link
+"POS-01","Duplicate sale commits","2027-01-01","0 in reference","0 in actual integration/concurrent tests","Test idempotency keys","Open","","","","","","docs/EVIDENCE_CASE_STUDY.md"
+"POS-02","Negative stock","2027-01-01","0 in reference","0 in checkout and returns tests","Exercise concurrent stock deduction","Open","","","","","","docs/EVIDENCE_CASE_STUDY.md"
+"POS-03","Stock and cash reconciliation discrepancy","2027-01-01","Not measured","Agreed pilot tolerance; log exceptions","Compare physical counts vs ledger","Open","","","","","","docs/EVIDENCE_CASE_STUDY.md"
